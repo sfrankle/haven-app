@@ -176,6 +176,15 @@ describe('CompleteRoutineScreen', () => {
     });
   });
 
+  it('shows a Replenish item\'s amount under its name', async () => {
+    mockGetRoutineItems.mockResolvedValue([
+      makeRoutineItem(5, 'Water', { entryTypeId: 2, entryTypeName: 'Hydration', entryTypeTitle: 'Replenish', numericValue: 16 }),
+    ]);
+    const { findByTestId } = render(<CompleteRoutineScreen />);
+    const amount = await findByTestId('routine-complete-item-0-amount');
+    expect(amount.props.children).toBe('16 oz');
+  });
+
   it('still completes a legacy item with no label and no amount', async () => {
     const legacyWater = makeRoutineItem(7, 'Water', {
       entryTypeId: 2,
