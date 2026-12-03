@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,8 +9,8 @@ import {
 } from 'react-native';
 import {
   Screen,
-  SearchBar,
   ChipTray,
+  LabelSearchPicker,
   LogFormShell,
   EnergySlider,
   SeverityRow,
@@ -21,7 +20,6 @@ import {
   getPhysicalStateLabels,
   getPhysicalParentLabels,
   saveEntryBatch,
-  createLabel,
 } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso } from '@/lib/utils/timestamp';
@@ -30,19 +28,16 @@ import type { EnergyChip, StateChip, PhysicalChip } from '@/lib/utils/physicalCh
 import { colors, lineHeight, spacing, typeScale } from '@/constants/theme';
 import { colorForPhysicalLabel } from '@/constants/chipColors';
 import { logScreenStyles } from '@/constants/sharedStyles';
-import type { PhysicalStateLabel } from '@/lib/db/query-types';
+import type { Label, PhysicalStateLabel } from '@/lib/db/query-types';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-const SUGGESTION_LIMIT = 5;
 const SEVERITY_AUTO_DISMISS_MS = 2000;
 
 // ─── Screen ────────────────────────────────────────────────────────────────
 
 export default function LogPhysicalScreen() {
   const { entryTypes } = useEntryTypes();
-  const [search, setSearch] = useState('');
-  const [rawSuggestions, setRawSuggestions] = useState<PhysicalStateLabel[]>([]);
   const [chips, setChips] = useState<PhysicalChip[]>([]);
   const [activeSeverityChipId, setActiveSeverityChipId] = useState<number | null>(null);
   const severityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,32 +45,18 @@ export default function LogPhysicalScreen() {
 
   const physicalEntryType = entryTypes.find((t) => t.name === 'Physical');
 
-  // ── Fetch suggestions + cache Energy label ID ──────────────────────────
-
-  const fetchSuggestions = useCallback(async () => {
-    if (!physicalEntryType) return;
-    const db = await getTypedDb();
-
-    if (energyLabelIdRef.current === null) {
-      const parentLabels = await getPhysicalParentLabels(db, physicalEntryType.id);
-      const energyLabel = parentLabels.find((l) => l.name.toLowerCase() === 'energy');
-      energyLabelIdRef.current = energyLabel?.id ?? null;
-    }
-
-    const options =
-      search.length > 0
-        ? { search, limit: SUGGESTION_LIMIT }
-        : { limit: SUGGESTION_LIMIT };
-    const labels = await getPhysicalStateLabels(db, physicalEntryType.id, options);
-    setRawSuggestions(labels);
-  }, [physicalEntryType, search]);
+  // ── Cache Energy label ID ──────────────────────────────────────────────
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchSuggestions();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [fetchSuggestions]);
+    if (!physicalEntryType || energyLabelIdRef.current !== null) return;
+    const entryTypeId = physicalEntryType.id;
+    void (async () => {
+      const db = await getTypedDb();
+      const parentLabels = await getPhysicalParentLabels(db, entryTypeId);
+      const energyLabel = parentLabels.find((l) => l.name.toLowerCase() === 'energy');
+      energyLabelIdRef.current = energyLabel?.id ?? null;
+    })();
+  }, [physicalEntryType]);
 
   // ── Derived ────────────────────────────────────────────────────────────
 
@@ -84,14 +65,8 @@ export default function LogPhysicalScreen() {
     [chips]
   );
 
-  const suggestions = useMemo(
-    () => rawSuggestions.filter((l) => !selectedStateIds.has(l.id)),
-    [rawSuggestions, selectedStateIds]
-  );
-
   const hasEnergyChip = useMemo(() => chips.some((c) => c.kind === 'energy'), [chips]);
   const canSubmit = chips.length > 0;
-  const showAddCustom = search.trim().length > 0 && suggestions.length === 0;
 
   // ── Handlers ───────────────────────────────────────────────────────────
 
@@ -112,7 +87,6 @@ export default function LogPhysicalScreen() {
       severity: null,
     };
     setChips((prev) => [...prev, chip]);
-    setSearch('');
     openSeverityRow(label.id);
   }
 
@@ -163,10 +137,7 @@ export default function LogPhysicalScreen() {
     setActiveSeverityChipId(null);
   }
 
-  async function handleAddCustom() {
-    if (!physicalEntryType || search.trim() === '') return;
-    const db = await getTypedDb();
-    const label = await createLabel(db, physicalEntryType.id, search.trim());
+  function handleAddCustom(label: Label) {
     const chip: StateChip = {
       kind: 'state',
       id: label.id,
@@ -175,7 +146,6 @@ export default function LogPhysicalScreen() {
       severity: null,
     };
     setChips((prev) => [...prev, chip]);
-    setSearch('');
   }
 
   async function handleSave(extras: { notes?: string; focusId?: number }) {
@@ -247,39 +217,16 @@ export default function LogPhysicalScreen() {
           {/* No autofocus here, unlike Food and Activity. Physical can be
               submitted from Energy alone, so opening with the keyboard up would
               presume symptom intent and cover the slider. */}
-          <SearchBar
-            value={search}
-            onChangeText={setSearch}
+          <LabelSearchPicker
+            entryTypeId={physicalEntryType?.id}
+            fetchLabels={getPhysicalStateLabels}
+            excludeIds={selectedStateIds}
+            onSelect={handleSelectState}
+            onAddCustom={handleAddCustom}
             placeholder="Search sensations"
             autoFocus={false}
-            testID="physical-search"
+            testIDPrefix="physical"
           />
-
-          {/* Suggestions */}
-          {(suggestions.length > 0 || showAddCustom) && (
-            <View style={styles.suggestionsContainer}>
-              {suggestions.map((label) => (
-                <Pressable
-                  key={label.id}
-                  style={styles.suggestionChip}
-                  onPress={() => handleSelectState(label)}
-                  testID={`physical-suggestion-${label.id}`}
-                >
-                  <Text style={styles.suggestionChipText}>{label.name}</Text>
-                </Pressable>
-              ))}
-
-              {showAddCustom && (
-                <Pressable
-                  style={styles.suggestionChip}
-                  onPress={() => { void handleAddCustom(); }}
-                  testID="physical-add-custom"
-                >
-                  <Text style={styles.addCustomText}>+ Add "{search.trim()}"</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
 
           {/* Severity row — appears when a chip's severity icon is tapped */}
           {activeSeverityChipId !== null && (
@@ -331,31 +278,5 @@ const styles = StyleSheet.create({
   },
   energySection: {
     marginBottom: spacing.sectionGap,
-  },
-  suggestionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.elementGap,
-    marginTop: spacing.elementGap,
-  },
-  suggestionChip: {
-    paddingHorizontal: spacing.elementGap,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.chrome,
-    backgroundColor: colors.surface,
-  },
-  suggestionChipText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.ink,
-  },
-  addCustomText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.glow,
   },
 });

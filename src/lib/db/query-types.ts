@@ -121,6 +121,16 @@ export interface Routine {
  * the underlying SQL table is routine_entry_type (not routine_item). The
  * getRoutineItems query handles this mapping transparently.
  */
+/** A label pre-selected on a Routine item, with enough to render its chip. */
+export interface RoutineItemLabel {
+  id: number;
+  name: string;
+  /** Parent label name (e.g. a physical state's body area); null for top-level labels. */
+  parentName: string | null;
+  /** Drives chip colour for Food and Activity labels. */
+  categoryName: string | null;
+}
+
 export interface RoutineItem {
   id: number;
   routineId: number;
@@ -131,7 +141,9 @@ export interface RoutineItem {
   prescribedDetail: string | null;
   instructionNote: string | null;
   sortOrder: number;
-  labelIds: number[]; // from routine_entry_type_label
+  /** Pre-filled amount written to entry.numeric_value on completion; null when the item has none. */
+  numericValue: number | null;
+  labels: RoutineItemLabel[]; // from routine_entry_type_label
 }
 
 /**
@@ -179,6 +191,7 @@ export interface RoutineItemInput {
   name: string;
   entryTypeId: number;
   labelIds?: number[];
+  numericValue?: number | null;
   prescribedDetail?: string | null;
   instructionNote?: string | null;
 }

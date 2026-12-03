@@ -5,6 +5,7 @@
  * be rendered in Jest/Node without a device or expo-sqlite.
  */
 import React from 'react';
+import { ScrollView } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import type { EntryType, Routine, RoutineItem } from '@/lib/db/query-types';
 
@@ -33,6 +34,9 @@ jest.mock('@/lib/db/queries', () => ({
   replaceRoutineItems: (...args: unknown[]) => mockReplaceRoutineItems(...args),
   setRoutineArchived: (...args: unknown[]) => mockSetRoutineArchived(...args),
   getEntryTypes: (...args: unknown[]) => mockGetEntryTypes(...args),
+  getLabels: jest.fn().mockResolvedValue([]),
+  getPhysicalStateLabels: jest.fn().mockResolvedValue([]),
+  createLabel: jest.fn(),
 }));
 
 // FocusDropdown uses useFocuses hook — provide a stub
@@ -72,7 +76,8 @@ function makeRoutineItem(id: number, name: string, entryTypeId: number): Routine
     prescribedDetail: null,
     instructionNote: null,
     sortOrder: 0,
-    labelIds: [],
+    numericValue: null,
+    labels: [],
   };
 }
 
@@ -174,6 +179,63 @@ describe('EditRoutineScreen', () => {
         ])
       );
     });
+  });
+
+  it('keeps Save for an untouched legacy Nourish item with no label, and saves it unchanged', async () => {
+    const { getByTestId, queryByTestId } = render(<EditRoutineScreen />);
+    await waitFor(() => getByTestId('routine-edit-save-button'));
+    expect(queryByTestId('routine-edit-item-0-hint')).toBeNull();
+
+    fireEvent.changeText(getByTestId('routine-edit-name-input'), 'Renamed');
+    await act(async () => {
+      fireEvent.press(getByTestId('routine-edit-save-button'));
+    });
+
+    await waitFor(() => {
+      expect(mockReplaceRoutineItems).toHaveBeenCalledWith(expect.anything(), 42, [
+        expect.objectContaining({ name: 'Breakfast', entryTypeId: 1, labelIds: undefined, numericValue: null }),
+      ]);
+    });
+  });
+
+  it('loads an item\'s label as a chip and its amount, and saves them back', async () => {
+    mockGetEntryTypes.mockResolvedValue([ENTRY_TYPE_FOOD, ENTRY_TYPE_ACTIVITY, makeEntryType(2, 'Hydration', 'Replenish')]);
+    mockGetRoutineItems.mockResolvedValue([
+      {
+        ...makeRoutineItem(1, 'Oats', 1),
+        labels: [{ id: 30, name: 'Oats', parentName: null, categoryName: null }],
+        labelIds: [30],
+      },
+      { ...makeRoutineItem(2, 'Water', 2), entryTypeName: 'Hydration', entryTypeTitle: 'Replenish', numericValue: 16 },
+    ]);
+    const { getByTestId } = render(<EditRoutineScreen />);
+    await waitFor(() => getByTestId('routine-edit-item-0-label-chip-30'));
+    expect(getByTestId('routine-edit-item-1-amount-input').props.value).toBe('16');
+
+    await act(async () => {
+      fireEvent.press(getByTestId('routine-edit-save-button'));
+    });
+
+    await waitFor(() => {
+      expect(mockReplaceRoutineItems).toHaveBeenCalledWith(expect.anything(), 42, [
+        expect.objectContaining({ name: 'Oats', labelIds: [30], numericValue: null }),
+        expect.objectContaining({ name: 'Water', labelIds: undefined, numericValue: 16 }),
+      ]);
+    });
+  });
+
+  it('hides Save when a legacy item is retyped and still needs a label', async () => {
+    const { getByTestId, queryByTestId } = render(<EditRoutineScreen />);
+    await waitFor(() => getByTestId('routine-edit-item-0-entry-type-6'));
+    fireEvent.press(getByTestId('routine-edit-item-0-entry-type-6'));
+    expect(queryByTestId('routine-edit-save-button')).toBeNull();
+    expect(getByTestId('routine-edit-item-0-hint')).toBeTruthy();
+  });
+
+  it('keeps taps on suggestion chips while the keyboard is up', async () => {
+    const { UNSAFE_getByType, getByTestId } = render(<EditRoutineScreen />);
+    await waitFor(() => getByTestId('routine-edit-save-button'));
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
   });
 
   // ── 7. router.back() after successful save ────────────────────────────────

@@ -57,7 +57,8 @@ function makeRoutineItem(id: number, name: string, overrides?: Partial<RoutineIt
     prescribedDetail: null,
     instructionNote: null,
     sortOrder: id - 1,
-    labelIds: [],
+    numericValue: null,
+    labels: [],
     ...overrides,
   };
 }
@@ -142,6 +143,66 @@ describe('CompleteRoutineScreen', () => {
           ]),
         })
       );
+    });
+  });
+
+  it('passes each item\'s amount and prescribed detail to completeRoutine', async () => {
+    const water = makeRoutineItem(5, 'Water', {
+      entryTypeId: 2,
+      entryTypeName: 'Hydration',
+      entryTypeTitle: 'Replenish',
+      numericValue: 16,
+    });
+    const oats = makeRoutineItem(6, 'Oats', {
+      prescribedDetail: 'One bowl',
+      labels: [{ id: 30, name: 'Oats', parentName: null, categoryName: 'Grains' }],
+    });
+    mockGetRoutineItems.mockResolvedValue([water, oats]);
+    const { getByTestId } = render(<CompleteRoutineScreen />);
+    await waitFor(() => getByTestId('routine-complete-item-1-checkbox'));
+
+    await act(async () => {
+      fireEvent.press(getByTestId('routine-complete-submit-button'));
+    });
+
+    await waitFor(() => {
+      const call = mockCompleteRoutine.mock.calls[0][1] as { checkedItems: unknown[] };
+      expect(call.checkedItems).toEqual([
+        { entryTypeId: 2, labelIds: [], numericValue: 16, prescribedDetail: null },
+        { entryTypeId: 1, labelIds: [30], numericValue: null, prescribedDetail: 'One bowl' },
+      ]);
+    });
+  });
+
+  it('shows a Replenish item\'s amount under its name', async () => {
+    mockGetRoutineItems.mockResolvedValue([
+      makeRoutineItem(5, 'Water', { entryTypeId: 2, entryTypeName: 'Hydration', entryTypeTitle: 'Replenish', numericValue: 16 }),
+    ]);
+    const { findByTestId } = render(<CompleteRoutineScreen />);
+    const amount = await findByTestId('routine-complete-item-0-amount');
+    expect(amount.props.children).toBe('16 oz');
+  });
+
+  it('still completes a legacy item with no label and no amount', async () => {
+    const legacyWater = makeRoutineItem(7, 'Water', {
+      entryTypeId: 2,
+      entryTypeName: 'Hydration',
+      entryTypeTitle: 'Replenish',
+    });
+    mockGetRoutineItems.mockResolvedValue([legacyWater]);
+    const { getByTestId, queryByTestId } = render(<CompleteRoutineScreen />);
+    await waitFor(() => getByTestId('routine-complete-item-0-checkbox'));
+    expect(queryByTestId('routine-complete-item-0-amount')).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(getByTestId('routine-complete-submit-button'));
+    });
+
+    await waitFor(() => {
+      const call = mockCompleteRoutine.mock.calls[0][1] as { checkedItems: unknown[] };
+      expect(call.checkedItems).toEqual([
+        { entryTypeId: 2, labelIds: [], numericValue: null, prescribedDetail: null },
+      ]);
     });
   });
 

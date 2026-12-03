@@ -14,9 +14,10 @@
  *      plus entry_label and entry_focus rows as needed.
  * All steps run in a single transaction via completeRoutine().
  *
- * Per-item prescribed detail is displayed as static text (non-editable).
- * It is NOT persisted to the entry — it is display metadata from the routine
- * definition. The shared Notes field value is stored on every entry row.
+ * Each checked item becomes a complete entry for its type: its labels, its
+ * pre-filled amount, and notes made of the item's prescribed detail followed
+ * by the shared Notes field value (see composeRoutineEntryNotes).
+ * The prescribed detail is shown here as static text (non-editable).
  */
 import React, { useState, useEffect } from 'react';
 import {
@@ -33,6 +34,7 @@ import { Button } from '@/components/Button';
 import { getRoutines, getRoutineItems, completeRoutine } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso } from '@/lib/utils/timestamp';
+import { formatItemAmount } from '@/lib/utils/routine-items';
 import { colors, spacing, typeScale, lineHeight } from '@/constants/theme';
 import { logScreenStyles, routineStyles } from '@/constants/sharedStyles';
 import type { Routine, RoutineItem } from '@/lib/db/query-types';
@@ -110,7 +112,12 @@ export default function CompleteRoutineScreen() {
       const db = await getTypedDb();
       const checkedItems = items
         .filter((item) => item.checked)
-        .map((item) => ({ entryTypeId: item.entryTypeId, labelIds: item.labelIds }));
+        .map((item) => ({
+          entryTypeId: item.entryTypeId,
+          labelIds: item.labels.map((l) => l.id),
+          numericValue: item.numericValue,
+          prescribedDetail: item.prescribedDetail,
+        }));
 
       await completeRoutine(db, {
         routineId,
@@ -177,6 +184,13 @@ export default function CompleteRoutineScreen() {
                 </Pressable>
               )}
             </View>
+
+            {/* Pre-filled amount (Replenish) — static display only */}
+            {formatItemAmount(item.entryTypeName, item.numericValue) !== null && (
+              <Text style={styles.prescribedDetail} testID={`routine-complete-item-${index}-amount`}>
+                {formatItemAmount(item.entryTypeName, item.numericValue)}
+              </Text>
+            )}
 
             {/* Prescribed detail — static display only, not editable */}
             {item.prescribedDetail != null && (

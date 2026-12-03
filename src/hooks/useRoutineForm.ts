@@ -1,14 +1,38 @@
 import { useState, useCallback } from 'react';
-import type { RoutineItemInput, ScheduleableBlock } from '@/lib/db/query-types';
+import type {
+  RoutineItem,
+  RoutineItemInput,
+  RoutineItemLabel,
+  ScheduleableBlock,
+} from '@/lib/db/query-types';
+import { parseAmount, routineItemKind } from '@/lib/utils/routine-items';
 
 export interface DraftRoutineItem {
   /** Local-only React key */
   key: string;
   name: string;
   entryTypeId: number | null;
-  labelIds: number[];
+  /** Carried alongside the id so validation needs no entry type lookup. */
+  entryTypeName: string | null;
+  /** At most one label: an item pre-fills a single label. */
+  labels: RoutineItemLabel[];
+  /** Amount text as typed; only meaningful for Hydration. */
+  amount: string;
   prescribedDetail: string;
   instructionNote: string;
+  /**
+   * True once the type, label or amount has been set, changed or removed in
+   * this edit. Only then does the type's label or amount requirement apply, so
+   * an untouched item saved before items pre-filled entries never blocks Save
+   * (docs/decisions.md).
+   */
+  prefillTouched: boolean;
+  /**
+   * The name last filled in from a picked label. While the name still equals
+   * it, picking another label renames the item; once the user types their
+   * own name, it stays.
+   */
+  autoName: string;
 }
 
 export function makeDraftItem(): DraftRoutineItem {
@@ -16,28 +40,57 @@ export function makeDraftItem(): DraftRoutineItem {
     key: Date.now().toString() + Math.random().toString(36).slice(2),
     name: '',
     entryTypeId: null,
-    labelIds: [],
+    entryTypeName: null,
+    labels: [],
+    amount: '',
     prescribedDetail: '',
     instructionNote: '',
+    prefillTouched: false,
+    autoName: '',
   };
 }
 
-export function draftFromRoutineItem(item: {
-  id: number;
-  name: string;
-  entryTypeId: number;
-  labelIds: number[];
-  prescribedDetail: string | null;
-  instructionNote: string | null;
-}): DraftRoutineItem {
+export function draftFromRoutineItem(item: RoutineItem): DraftRoutineItem {
   return {
     key: String(item.id),
     name: item.name,
     entryTypeId: item.entryTypeId,
-    labelIds: item.labelIds,
+    entryTypeName: item.entryTypeName,
+    labels: item.labels,
+    amount: item.numericValue != null ? String(item.numericValue) : '',
     prescribedDetail: item.prescribedDetail ?? '',
     instructionNote: item.instructionNote ?? '',
+    prefillTouched: false,
+    autoName: item.labels[0]?.name ?? '',
   };
+}
+
+/**
+ * Whether an item is ready to save: it has a name and a type, and, if its
+ * type was set or changed in this edit, what that type pre-fills (a label for
+ * Nourish, Journey and Attune, an amount for Replenish).
+ */
+export function isDraftItemComplete(item: DraftRoutineItem): boolean {
+  if (item.name.trim().length === 0 || item.entryTypeId === null) return false;
+  return !needsPrefill(item);
+}
+
+/**
+ * True when the item's type was set or changed in this edit and it is still
+ * missing what that type pre-fills. Untouched items loaded from storage never
+ * need it (docs/decisions.md, 2026-12-03).
+ */
+export function needsPrefill(item: DraftRoutineItem): boolean {
+  if (!item.prefillTouched || item.entryTypeId === null) return false;
+  switch (routineItemKind(item.entryTypeName)) {
+    case 'label':
+    case 'state':
+      return item.labels.length === 0;
+    case 'amount':
+      return parseAmount(item.amount) === null;
+    default:
+      return false;
+  }
 }
 
 export function toRoutineItemInputs(items: DraftRoutineItem[]): RoutineItemInput[] {
@@ -46,7 +99,8 @@ export function toRoutineItemInputs(items: DraftRoutineItem[]): RoutineItemInput
     .map((item) => ({
       name: item.name.trim(),
       entryTypeId: item.entryTypeId,
-      labelIds: item.labelIds.length ? item.labelIds : undefined,
+      labelIds: item.labels.length ? item.labels.map((l) => l.id) : undefined,
+      numericValue: routineItemKind(item.entryTypeName) === 'amount' ? parseAmount(item.amount) : null,
       prescribedDetail: item.prescribedDetail.trim() || null,
       instructionNote: item.instructionNote.trim() || null,
     }));
@@ -115,10 +169,7 @@ export function useRoutineForm(): UseRoutineFormResult {
   }, []);
 
   const trimmedName = name.trim();
-  const allItemsValid = items.every(
-    (item) => item.name.trim().length > 0 && item.entryTypeId !== null
-  );
-  const canSave = trimmedName.length > 0 && allItemsValid;
+  const canSave = trimmedName.length > 0 && items.every(isDraftItemComplete);
 
   return {
     name,

@@ -10,6 +10,7 @@
  */
 
 import type { EntryType, Label, EntryWithLabels, SaveEntryInput, PhysicalStateLabel, Focus, FocusItem, Routine, RoutineItem, RoutineItemInput, RoutineCompletionGroup, RoutineDayProgress } from './query-types';
+import { composeRoutineEntryNotes } from '@/lib/utils/routine-items';
 import { nowLocalIso, getTimeBlock, getScheduleableBlocks } from '@/lib/utils/timestamp';
 import type { ScheduleableBlock } from '@/lib/utils/timestamp';
 
@@ -955,8 +956,13 @@ interface RoutineItemRaw {
   prescribed_detail: string | null;
   instruction_note: string | null;
   sort_order: number;
-  // Mapping note: this column comes from routine_entry_type_label; null when no labels on item.
+  numeric_value: number | null;
+  // Mapping note: these come from routine_entry_type_label (and the label rows
+  // it points at); all null when the item has no labels.
   label_id: number | null;
+  label_name: string | null;
+  label_parent_name: string | null;
+  label_category_name: string | null;
 }
 
 /**
@@ -1137,20 +1143,27 @@ export async function setRoutineArchived(db: Db, id: number, archived: boolean):
  * Note on naming: the public type is RoutineItem for a clean API, but the
  * underlying SQL table is routine_entry_type (not routine_item).
  *
- * labelIds are accumulated in JS from routine_entry_type_label rows via LEFT JOIN.
+ * labels are accumulated in JS from
+ * routine_entry_type_label rows via LEFT JOIN, with each label's name and its
+ * parent's and category's names so the editor can render the chip without
+ * another read.
  */
 export async function getRoutineItems(db: Db, routineId: number): Promise<RoutineItem[]> {
   const rows = await db.getAllAsync<RoutineItemRaw>(
     `SELECT
        ret.id, ret.routine_id, ret.name,
        ret.entry_type_id, et.name AS entry_type_name, et.title AS entry_type_title,
-       ret.prescribed_detail, ret.instruction_note, ret.sort_order,
-       retl.label_id
+       ret.prescribed_detail, ret.instruction_note, ret.sort_order, ret.numeric_value,
+       retl.label_id, l.name AS label_name, p.name AS label_parent_name,
+       c.name AS label_category_name
      FROM routine_entry_type ret
      JOIN entry_type et ON et.id = ret.entry_type_id
      LEFT JOIN routine_entry_type_label retl ON retl.routine_entry_type_id = ret.id
+     LEFT JOIN label l ON l.id = retl.label_id
+     LEFT JOIN label p ON p.id = l.parent_id
+     LEFT JOIN category c ON c.id = l.category_id
      WHERE ret.routine_id = ?
-     ORDER BY ret.sort_order ASC`,
+     ORDER BY ret.sort_order ASC, ret.id ASC, retl.label_id ASC`,
     [routineId]
   );
 
@@ -1171,11 +1184,18 @@ export async function getRoutineItems(db: Db, routineId: number): Promise<Routin
         prescribedDetail: row.prescribed_detail,
         instructionNote: row.instruction_note,
         sortOrder: row.sort_order,
-        labelIds: [],
+        numericValue: row.numeric_value,
+        labels: [],
       });
     }
     if (row.label_id !== null) {
-      itemMap.get(row.id)!.labelIds.push(row.label_id);
+      const item = itemMap.get(row.id)!;
+      item.labels.push({
+        id: row.label_id,
+        name: row.label_name ?? '',
+        parentName: row.label_parent_name,
+        categoryName: row.label_category_name,
+      });
     }
   }
 
@@ -1274,14 +1294,15 @@ async function insertRoutineItems(
     const now = nowLocalIso();
     const result = await db.runAsync(
       `INSERT INTO routine_entry_type
-         (routine_id, name, entry_type_id, prescribed_detail, instruction_note, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (routine_id, name, entry_type_id, prescribed_detail, instruction_note, numeric_value, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         routineId,
         item.name,
         item.entryTypeId,
         item.prescribedDetail ?? null,
         item.instructionNote ?? null,
+        item.numericValue ?? null,
         i,
         now,
         now,
@@ -1337,9 +1358,11 @@ export async function replaceRoutineItems(
  *      routine_completion_id set, entry_label rows for each labelId, and an
  *      entry_focus row if associatedFocusId is non-null.
  *
- * The shared `notes` value is stored on every entry row. The per-item
- * prescribedDetail is display-only on the complete screen and is NOT persisted
- * to entry — the entry's label associations capture what was recorded.
+ * Each entry is a complete log entry for its type, copied from the item at
+ * completion time: its labels, its pre-filled amount (numeric_value), and
+ * notes composed from the item's prescribedDetail followed by the shared
+ * `notes` (see composeRoutineEntryNotes). Because everything is copied,
+ * editing the Routine later never changes past entries.
  *
  * Returns the newly created routine_completion.id.
  */
@@ -1351,6 +1374,8 @@ export async function completeRoutine(
     checkedItems: {
       entryTypeId: number;
       labelIds: number[];
+      numericValue: number | null;
+      prescribedDetail: string | null;
     }[];
     notes: string | null;
     timestamp: string; // ISO-8601 wall-clock from nowLocalIso()
@@ -1370,12 +1395,13 @@ export async function completeRoutine(
     for (const item of input.checkedItems) {
       const entryResult = await db.runAsync(
         `INSERT INTO entry (entry_type_id, source_type, timestamp, created_at, numeric_value, notes, routine_id, routine_completion_id)
-         VALUES (?, 'log', ?, ?, NULL, ?, ?, ?)`,
+         VALUES (?, 'log', ?, ?, ?, ?, ?, ?)`,
         [
           item.entryTypeId,
           input.timestamp,
           input.timestamp,
-          input.notes,
+          item.numericValue,
+          composeRoutineEntryNotes(item.prescribedDetail, input.notes),
           input.routineId,
           completionId,
         ]

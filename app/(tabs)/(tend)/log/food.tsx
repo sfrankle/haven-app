@@ -1,15 +1,14 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { Screen, SearchBar, ChipTray, LogFormShell } from '@/components';
+import { Screen, ChipTray, LogFormShell, LabelSearchPicker } from '@/components';
 import { useEntryTypes } from '@/hooks';
-import { getLabels, saveEntry, createLabel } from '@/lib/db/queries';
+import { getLabels, saveEntry } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso, getMealContext } from '@/lib/utils/timestamp';
 import { colors, lineHeight, spacing, typeScale } from '@/constants/theme';
@@ -17,42 +16,17 @@ import { colorForFoodLabel } from '@/constants/chipColors';
 import { logScreenStyles } from '@/constants/sharedStyles';
 import type { Label } from '@/lib/db/query-types';
 
-const SUGGESTION_LIMIT = 5;
-
 export default function LogFoodScreen() {
   const { entryTypes } = useEntryTypes();
-  const [search, setSearch] = useState('');
-  const [rawSuggestions, setRawSuggestions] = useState<Label[]>([]);
   const [chips, setChips] = useState<Label[]>([]);
 
   const foodEntryType = entryTypes.find((t) => t.name === 'Food');
   const mealContext = useMemo(() => getMealContext(nowLocalIso()), []);
 
-  const fetchSuggestions = useCallback(async () => {
-    if (!foodEntryType) return;
-    const db = await getTypedDb();
-    const options = search.length > 0
-      ? { search, limit: SUGGESTION_LIMIT }
-      : { limit: SUGGESTION_LIMIT };
-    const labels = await getLabels(db, foodEntryType.id, options);
-    setRawSuggestions(labels);
-  }, [foodEntryType, search]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchSuggestions();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [fetchSuggestions]);
-
-  const suggestions = useMemo(() => {
-    const selectedIds = new Set(chips.map((c) => c.id));
-    return rawSuggestions.filter((l) => !selectedIds.has(l.id));
-  }, [rawSuggestions, chips]);
+  const selectedIds = useMemo(() => new Set(chips.map((c) => c.id)), [chips]);
 
   function handleSelect(label: Label) {
     setChips((prev) => [...prev, label]);
-    setSearch('');
   }
 
   function handleRemove(labelId: number | 'energy') {
@@ -65,14 +39,6 @@ export default function LogFoodScreen() {
     [chips],
   );
 
-  async function handleAddCustom() {
-    if (!foodEntryType || search.trim() === '') return;
-    const db = await getTypedDb();
-    const label = await createLabel(db, foodEntryType.id, search.trim());
-    setChips((prev) => [...prev, label]);
-    setSearch('');
-  }
-
   async function handleSave(extras: { notes?: string; focusId?: number }) {
     if (!foodEntryType || chips.length === 0) return;
     const db = await getTypedDb();
@@ -84,8 +50,6 @@ export default function LogFoodScreen() {
       focusId: extras.focusId,
     });
   }
-
-  const showAddCustom = search.trim().length > 0 && suggestions.length === 0;
 
   return (
     <Screen showBack>
@@ -100,39 +64,16 @@ export default function LogFoodScreen() {
 
           <Text style={styles.mealContext}>{mealContext}</Text>
 
-          <SearchBar
-            value={search}
-            onChangeText={setSearch}
+          <LabelSearchPicker
+            entryTypeId={foodEntryType?.id}
+            fetchLabels={getLabels}
+            excludeIds={selectedIds}
+            onSelect={handleSelect}
+            onAddCustom={handleSelect}
             placeholder="Search foods"
             autoFocus
-            testID="food-search"
+            testIDPrefix="food"
           />
-
-          {/* Suggestions — 3–5 tappable chips, not a full list */}
-          {(suggestions.length > 0 || showAddCustom) && (
-            <View style={styles.suggestionsContainer}>
-              {suggestions.map((label) => (
-                <Pressable
-                  key={label.id}
-                  style={styles.suggestionChip}
-                  onPress={() => handleSelect(label)}
-                  testID={`food-suggestion-${label.id}`}
-                >
-                  <Text style={styles.suggestionChipText}>{label.name}</Text>
-                </Pressable>
-              ))}
-
-              {showAddCustom && (
-                <Pressable
-                  style={styles.suggestionChip}
-                  onPress={() => { void handleAddCustom(); }}
-                  testID="food-add-custom"
-                >
-                  <Text style={styles.addCustomText}>+ Add "{search.trim()}"</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
 
           {/* Selected chip tray */}
           {chips.length > 0 && (
@@ -167,31 +108,5 @@ const styles = StyleSheet.create({
     lineHeight: lineHeight(typeScale.bodyLarge),
     color: colors.chrome,
     marginBottom: spacing.elementGap,
-  },
-  suggestionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.elementGap,
-    marginTop: spacing.elementGap,
-  },
-  suggestionChip: {
-    paddingHorizontal: spacing.elementGap,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.chrome,
-    backgroundColor: colors.surface,
-  },
-  suggestionChipText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.ink,
-  },
-  addCustomText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.glow,
   },
 });

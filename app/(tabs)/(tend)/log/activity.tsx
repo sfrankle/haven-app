@@ -1,57 +1,30 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { Screen, SearchBar, ChipTray, LogFormShell } from '@/components';
+import { Screen, ChipTray, LogFormShell, LabelSearchPicker } from '@/components';
 import { useEntryTypes } from '@/hooks';
-import { getLabels, saveEntry, createLabel } from '@/lib/db/queries';
+import { getLabels, saveEntry } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso } from '@/lib/utils/timestamp';
-import { colors, lineHeight, spacing, typeScale } from '@/constants/theme';
 import { colorForActivityLabel } from '@/constants/chipColors';
 import { logScreenStyles } from '@/constants/sharedStyles';
 import type { Label } from '@/lib/db/query-types';
 
-const SUGGESTION_LIMIT = 5;
-
 export default function LogActivityScreen() {
   const { entryTypes } = useEntryTypes();
-  const [search, setSearch] = useState('');
-  const [rawSuggestions, setRawSuggestions] = useState<Label[]>([]);
   const [chips, setChips] = useState<Label[]>([]);
 
   const activityEntryType = entryTypes.find((t) => t.name === 'Activity');
 
-  const fetchSuggestions = useCallback(async () => {
-    if (!activityEntryType) return;
-    const db = await getTypedDb();
-    const options = search.length > 0
-      ? { search, limit: SUGGESTION_LIMIT }
-      : { limit: SUGGESTION_LIMIT };
-    const labels = await getLabels(db, activityEntryType.id, options);
-    setRawSuggestions(labels);
-  }, [activityEntryType, search]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchSuggestions();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [fetchSuggestions]);
-
-  const suggestions = useMemo(() => {
-    const selectedIds = new Set(chips.map((c) => c.id));
-    return rawSuggestions.filter((l) => !selectedIds.has(l.id));
-  }, [rawSuggestions, chips]);
+  const selectedIds = useMemo(() => new Set(chips.map((c) => c.id)), [chips]);
 
   function handleSelect(label: Label) {
     setChips((prev) => [...prev, label]);
-    setSearch('');
   }
 
   function handleRemove(labelId: number | 'energy') {
@@ -63,14 +36,6 @@ export default function LogActivityScreen() {
     () => chips.map((c) => ({ id: c.id, label: c.name, color: colorForActivityLabel(c) })),
     [chips],
   );
-
-  async function handleAddCustom() {
-    if (!activityEntryType || search.trim() === '') return;
-    const db = await getTypedDb();
-    const label = await createLabel(db, activityEntryType.id, search.trim());
-    setChips((prev) => [...prev, label]);
-    setSearch('');
-  }
 
   async function handleSave(extras: { notes?: string; focusId?: number }) {
     if (!activityEntryType || chips.length === 0) return;
@@ -84,8 +49,6 @@ export default function LogActivityScreen() {
     });
   }
 
-  const showAddCustom = search.trim().length > 0 && suggestions.length === 0;
-
   return (
     <Screen showBack>
       <KeyboardAvoidingView
@@ -97,39 +60,17 @@ export default function LogActivityScreen() {
             {activityEntryType?.prompt ?? activityEntryType?.name}
           </Text>
 
-          <SearchBar
-            value={search}
-            onChangeText={setSearch}
+          <LabelSearchPicker
+            entryTypeId={activityEntryType?.id}
+            fetchLabels={getLabels}
+            excludeIds={selectedIds}
+            onSelect={handleSelect}
+            onAddCustom={handleSelect}
             placeholder="Search activities"
             autoFocus
-            testID="activity-search"
+            suggestionColor={colorForActivityLabel}
+            testIDPrefix="activity"
           />
-
-          {/* Suggestions — 3–5 tappable chips, not a full list */}
-          {(suggestions.length > 0 || showAddCustom) && (
-            <View style={styles.suggestionsContainer}>
-              {suggestions.map((label) => (
-                <Pressable
-                  key={label.id}
-                  style={[styles.suggestionChip, { backgroundColor: colorForActivityLabel(label) }]}
-                  onPress={() => handleSelect(label)}
-                  testID={`activity-suggestion-${label.id}`}
-                >
-                  <Text style={styles.suggestionChipText}>{label.name}</Text>
-                </Pressable>
-              ))}
-
-              {showAddCustom && (
-                <Pressable
-                  style={styles.suggestionChip}
-                  onPress={() => { void handleAddCustom(); }}
-                  testID="activity-add-custom"
-                >
-                  <Text style={styles.addCustomText}>+ Add "{search.trim()}"</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
 
           {/* Selected chip tray */}
           {chips.length > 0 && (
@@ -157,31 +98,5 @@ export default function LogActivityScreen() {
 const styles = StyleSheet.create({
   keyboardAvoid: {
     flex: 1,
-  },
-  suggestionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.elementGap,
-    marginTop: spacing.elementGap,
-  },
-  suggestionChip: {
-    paddingHorizontal: spacing.elementGap,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.chrome,
-    backgroundColor: colors.surface,
-  },
-  suggestionChipText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.ink,
-  },
-  addCustomText: {
-    fontFamily: typeScale.bodyLarge.family,
-    fontSize: typeScale.bodyLarge.size,
-    lineHeight: lineHeight(typeScale.bodyLarge),
-    color: colors.glow,
   },
 });

@@ -8,6 +8,7 @@ import type Database from 'better-sqlite3';
 import { applyAllMigrations, openTestDb, entryTypeId } from '../../lib/db/test-helpers';
 import { createAdapter, type AdaptedDb } from './adapter';
 import {
+  getDailyHydrationTotal,
   getRoutines,
   createRoutine,
   updateRoutine,
@@ -356,7 +357,7 @@ describe('routine query layer', () => {
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
 
-    test('labelIds is [] when no routine_entry_type_label rows', async () => {
+    test('labels is [] when no routine_entry_type_label rows', async () => {
       const routine = await createRoutine(db, { name: 'No Label Items Routine' });
       const now = `${TEST_TODAY}T09:00:00-07:00`;
       const foodId = entryTypeId(raw, 'Food');
@@ -370,12 +371,12 @@ describe('routine query layer', () => {
 
       const items = await getRoutineItems(db, routine.id);
       expect(items).toHaveLength(1);
-      expect(items[0].labelIds).toEqual([]);
+      expect(items[0].labels).toEqual([]);
 
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
 
-    test('labelIds contains correct label IDs when rows exist', async () => {
+    test('labels contain the correct label IDs when rows exist', async () => {
       const routine = await createRoutine(db, { name: 'Labeled Items Routine' });
       const now = `${TEST_TODAY}T09:00:00-07:00`;
       const foodId = entryTypeId(raw, 'Food');
@@ -408,9 +409,10 @@ describe('routine query layer', () => {
 
       const items = await getRoutineItems(db, routine.id);
       expect(items).toHaveLength(1);
-      expect(items[0].labelIds).toHaveLength(2);
-      expect(items[0].labelIds).toContain(labelRows[0].id);
-      expect(items[0].labelIds).toContain(labelRows[1].id);
+      const ids = items[0].labels.map((l) => l.id);
+      expect(ids).toHaveLength(2);
+      expect(ids).toContain(labelRows[0].id);
+      expect(ids).toContain(labelRows[1].id);
 
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
@@ -1062,9 +1064,9 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: null,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [] },
-          { entryTypeId: activityTypeId, labelIds: [] },
-          { entryTypeId: foodTypeId, labelIds: [] },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+          { entryTypeId: activityTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
         ],
         notes: null,
         timestamp: NOW,
@@ -1082,8 +1084,8 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: null,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [] },
-          { entryTypeId: activityTypeId, labelIds: [] },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+          { entryTypeId: activityTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
         ],
         notes: null,
         timestamp: NOW,
@@ -1127,8 +1129,8 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: null,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [] },
-          { entryTypeId: activityTypeId, labelIds: [] },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+          { entryTypeId: activityTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
         ],
         notes: sharedNotes,
         timestamp: NOW,
@@ -1149,8 +1151,8 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: focusId,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [] },
-          { entryTypeId: activityTypeId, labelIds: [] },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+          { entryTypeId: activityTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
         ],
         notes: null,
         timestamp: NOW,
@@ -1176,7 +1178,7 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: null,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [] },
+          { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
         ],
         notes: null,
         timestamp: NOW,
@@ -1211,7 +1213,7 @@ describe('routine query layer', () => {
         routineId,
         associatedFocusId: null,
         checkedItems: [
-          { entryTypeId: foodTypeId, labelIds: [labelId1, labelId2] },
+          { entryTypeId: foodTypeId, labelIds: [labelId1, labelId2], numericValue: null, prescribedDetail: null },
         ],
         notes: null,
         timestamp: NOW,
@@ -1244,8 +1246,8 @@ describe('routine query layer', () => {
           routineId,
           associatedFocusId: null,
           checkedItems: [
-            { entryTypeId: foodTypeId, labelIds: [] },
-            { entryTypeId: BAD_ENTRY_TYPE_ID, labelIds: [] },
+            { entryTypeId: foodTypeId, labelIds: [], numericValue: null, prescribedDetail: null },
+            { entryTypeId: BAD_ENTRY_TYPE_ID, labelIds: [], numericValue: null, prescribedDetail: null },
           ],
           notes: null,
           timestamp: NOW,
@@ -1261,6 +1263,212 @@ describe('routine query layer', () => {
 
       expect(completionCountAfter).toBe(completionCountBefore);
       expect(entryCountAfter).toBe(entryCountBefore);
+    });
+  });
+
+  // ── Routine items as pre-filled entries (#203) ──────────────────────────────
+
+  describe('pre-filled items', () => {
+    const NOW = `${TEST_TODAY}T07:30:00-07:00`;
+    let routineIds: number[] = [];
+
+    function labelOf(entryTypeName: string, offset = 0): { id: number; name: string; categoryName: string | null } {
+      return raw
+        .prepare(
+          `SELECT l.id, l.name, c.name AS categoryName FROM label l
+           LEFT JOIN category c ON c.id = l.category_id
+           JOIN entry_type et ON l.entry_type_id = et.id
+           WHERE et.name = ? AND l.is_enabled = 1 AND l.parent_id IS NULL
+           ORDER BY l.id LIMIT 1 OFFSET ?`
+        )
+        .get(entryTypeName, offset) as { id: number; name: string; categoryName: string | null };
+    }
+
+    function physicalChildLabel(): { id: number; name: string; parentName: string } {
+      return raw
+        .prepare(
+          `SELECT l.id, l.name, p.name AS parentName FROM label l
+           JOIN label p ON p.id = l.parent_id
+           JOIN entry_type et ON l.entry_type_id = et.id
+           WHERE et.name = 'Physical' AND l.is_enabled = 1
+           ORDER BY l.id LIMIT 1`
+        )
+        .get() as { id: number; name: string; parentName: string };
+    }
+
+    async function makeRoutine(name: string, items: RoutineItemInput[]) {
+      const routine = await createRoutine(db, { name, items });
+      routineIds.push(routine.id);
+      return routine;
+    }
+
+    function entriesFor(completionId: number) {
+      return raw
+        .prepare(
+          `SELECT e.id, e.entry_type_id, e.numeric_value, e.notes,
+                  (SELECT GROUP_CONCAT(label_id) FROM entry_label el WHERE el.entry_id = e.id) AS label_ids
+           FROM entry e WHERE e.routine_completion_id = ? ORDER BY e.id`
+        )
+        .all(completionId) as {
+          id: number;
+          entry_type_id: number;
+          numeric_value: number | null;
+          notes: string | null;
+          label_ids: string | null;
+        }[];
+    }
+
+    afterEach(() => {
+      for (const id of routineIds) {
+        raw
+          .prepare(`DELETE FROM entry_label WHERE entry_id IN (SELECT id FROM entry WHERE routine_id = ?)`)
+          .run(id);
+        raw.prepare(`DELETE FROM entry WHERE routine_id = ?`).run(id);
+        raw.prepare(`DELETE FROM routine WHERE id = ?`).run(id);
+      }
+      routineIds = [];
+    });
+
+    test('createRoutine persists numeric_value and getRoutineItems returns it', async () => {
+      const routine = await makeRoutine('Amount Routine', [
+        { name: 'Water', entryTypeId: entryTypeId(raw, 'Hydration'), numericValue: 16 },
+        { name: 'Oats', entryTypeId: entryTypeId(raw, 'Food'), labelIds: [labelOf('Food').id] },
+      ]);
+
+      const stored = raw
+        .prepare(`SELECT numeric_value FROM routine_entry_type WHERE routine_id = ? ORDER BY sort_order`)
+        .all(routine.id) as { numeric_value: number | null }[];
+      expect(stored.map((r) => r.numeric_value)).toEqual([16, null]);
+
+      const items = await getRoutineItems(db, routine.id);
+      expect(items.map((i) => i.numericValue)).toEqual([16, null]);
+    });
+
+    test('getRoutineItems returns labels with name and parentName', async () => {
+      const food = labelOf('Food');
+      const state = physicalChildLabel();
+      const routine = await makeRoutine('Labels Routine', [
+        { name: 'Oats', entryTypeId: entryTypeId(raw, 'Food'), labelIds: [food.id] },
+        { name: 'Body', entryTypeId: entryTypeId(raw, 'Physical'), labelIds: [state.id] },
+        { name: 'Water', entryTypeId: entryTypeId(raw, 'Hydration'), numericValue: 8 },
+      ]);
+
+      const items = await getRoutineItems(db, routine.id);
+      expect(food.categoryName).not.toBeNull();
+      expect(items[0].labels).toEqual([
+        { id: food.id, name: food.name, parentName: null, categoryName: food.categoryName },
+      ]);
+      expect(items[1].labels).toEqual([
+        { id: state.id, name: state.name, parentName: state.parentName, categoryName: null },
+      ]);
+      expect(items[2].labels).toEqual([]);
+    });
+
+    test('a Replenish amount lands on the entry and counts toward the day\'s water total', async () => {
+      const hydration = entryTypeId(raw, 'Hydration');
+      const day = '2026-05-23';
+      const ts = `${day}T07:30:00-07:00`;
+      const routine = await makeRoutine('Water Routine', []);
+      const before = await getDailyHydrationTotal(db, day);
+
+      await saveEntryBatch(db, [{ entryTypeId: hydration, timestamp: `${day}T10:00:00-07:00`, numericValue: 8 }]);
+      const completionId = await completeRoutine(db, {
+        routineId: routine.id,
+        associatedFocusId: null,
+        checkedItems: [{ entryTypeId: hydration, labelIds: [], numericValue: 16, prescribedDetail: null }],
+        notes: null,
+        timestamp: ts,
+      });
+
+      expect(entriesFor(completionId)[0].numeric_value).toBe(16);
+      expect(await getDailyHydrationTotal(db, day)).toBe(before + 24);
+
+      raw.prepare(`DELETE FROM entry WHERE entry_type_id = ? AND timestamp = ?`).run(hydration, `${day}T10:00:00-07:00`);
+    });
+
+    test.each([
+      ['detail only', '20 minutes', null, '20 minutes'],
+      ['shared note only', null, 'slow start', 'slow start'],
+      ['detail then shared note', '20 minutes', 'slow start', '20 minutes\nslow start'],
+      ['neither', null, null, null],
+      ['whitespace only', '  ', ' ', null],
+    ])('entry notes compose the detail and shared note: %s', async (_case, detail, shared, expected) => {
+      const routine = await makeRoutine('Notes Routine', []);
+      const completionId = await completeRoutine(db, {
+        routineId: routine.id,
+        associatedFocusId: null,
+        checkedItems: [
+          { entryTypeId: entryTypeId(raw, 'Activity'), labelIds: [labelOf('Activity').id], numericValue: null, prescribedDetail: detail },
+        ],
+        notes: shared,
+        timestamp: NOW,
+      });
+
+      expect(entriesFor(completionId)[0].notes).toBe(expected);
+    });
+
+    test('an Attune item writes one entry with its state label and no amount', async () => {
+      const state = physicalChildLabel();
+      const routine = await makeRoutine('Attune Routine', []);
+      const completionId = await completeRoutine(db, {
+        routineId: routine.id,
+        associatedFocusId: null,
+        checkedItems: [{ entryTypeId: entryTypeId(raw, 'Physical'), labelIds: [state.id], numericValue: null, prescribedDetail: null }],
+        notes: null,
+        timestamp: NOW,
+      });
+
+      const entries = entriesFor(completionId);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].label_ids).toBe(String(state.id));
+      expect(entries[0].numeric_value).toBeNull();
+    });
+
+    test('editing items changes future completions only', async () => {
+      const food = entryTypeId(raw, 'Food');
+      const hydration = entryTypeId(raw, 'Hydration');
+      const firstLabel = labelOf('Food', 0);
+      const secondLabel = labelOf('Food', 1);
+
+      const routine = await makeRoutine('Edit Routine', [
+        { name: 'Oats', entryTypeId: food, labelIds: [firstLabel.id], prescribedDetail: 'One bowl' },
+        { name: 'Water', entryTypeId: hydration, numericValue: 16 },
+      ]);
+
+      async function complete() {
+        const items = await getRoutineItems(db, routine.id);
+        return completeRoutine(db, {
+          routineId: routine.id,
+          associatedFocusId: null,
+          checkedItems: items.map((i) => ({
+            entryTypeId: i.entryTypeId,
+            labelIds: i.labels.map((l) => l.id),
+            numericValue: i.numericValue,
+            prescribedDetail: i.prescribedDetail,
+          })),
+          notes: null,
+          timestamp: NOW,
+        });
+      }
+
+      const first = await complete();
+
+      await replaceRoutineItems(db, routine.id, [
+        { name: 'Toast', entryTypeId: food, labelIds: [secondLabel.id], prescribedDetail: 'Two slices' },
+        { name: 'Water', entryTypeId: hydration, numericValue: 24 },
+      ]);
+
+      const second = await complete();
+
+      const firstEntries = entriesFor(first);
+      expect(firstEntries.map((e) => e.label_ids)).toEqual([String(firstLabel.id), null]);
+      expect(firstEntries.map((e) => e.numeric_value)).toEqual([null, 16]);
+      expect(firstEntries.map((e) => e.notes)).toEqual(['One bowl', null]);
+
+      const secondEntries = entriesFor(second);
+      expect(secondEntries.map((e) => e.label_ids)).toEqual([String(secondLabel.id), null]);
+      expect(secondEntries.map((e) => e.numeric_value)).toEqual([null, 24]);
+      expect(secondEntries.map((e) => e.notes)).toEqual(['Two slices', null]);
     });
   });
 });

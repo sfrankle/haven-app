@@ -110,7 +110,8 @@ CREATE TABLE routine_entry_type (
   instruction_note  TEXT,
   sort_order        INTEGER NOT NULL DEFAULT 0,
   created_at        TEXT NOT NULL,
-  updated_at        TEXT NOT NULL
+  updated_at        TEXT NOT NULL,
+  numeric_value     REAL
 );
 
 CREATE TABLE routine_entry_type_label (
