@@ -1,4 +1,5 @@
 import { formatEntryDate } from './timestamp';
+import { HYDRATION_UNIT } from '@/constants/hydration';
 import { energyLabel } from '@/constants/energyLevels';
 import type { EntryWithLabels, RoutineCompletionGroup } from '@/lib/db/query-types';
 
@@ -52,7 +53,7 @@ export function summariseEntry(entry: EntryWithLabels): string {
     // A null amount comes from Routine completions made before items carried
     // one; show the type rather than "Drank nulloz".
     case 'Hydration':
-      return numericValue == null ? entryTypeTitle : `Drank ${numericValue}oz`;
+      return numericValue == null ? entryTypeTitle : `Drank ${numericValue}${HYDRATION_UNIT}`;
 
     case 'Sleep':
       return numericValue == null ? entryTypeTitle : `Slept ${numericValue} hours`;
