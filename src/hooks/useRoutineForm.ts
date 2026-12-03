@@ -26,6 +26,12 @@ export interface DraftRoutineItem {
    * before items pre-filled entries never blocks Save (docs/decisions.md).
    */
   typeTouched: boolean;
+  /**
+   * The name last filled in from a picked label. While the name still equals
+   * it, picking another label renames the item; once the user types their
+   * own name, it stays.
+   */
+  autoName: string;
 }
 
 export function makeDraftItem(): DraftRoutineItem {
@@ -39,6 +45,7 @@ export function makeDraftItem(): DraftRoutineItem {
     prescribedDetail: '',
     instructionNote: '',
     typeTouched: false,
+    autoName: '',
   };
 }
 
@@ -53,6 +60,7 @@ export function draftFromRoutineItem(item: RoutineItem): DraftRoutineItem {
     prescribedDetail: item.prescribedDetail ?? '',
     instructionNote: item.instructionNote ?? '',
     typeTouched: false,
+    autoName: item.labels[0]?.name ?? '',
   };
 }
 
@@ -63,15 +71,24 @@ export function draftFromRoutineItem(item: RoutineItem): DraftRoutineItem {
  */
 export function isDraftItemComplete(item: DraftRoutineItem): boolean {
   if (item.name.trim().length === 0 || item.entryTypeId === null) return false;
-  if (!item.typeTouched) return true;
+  return !needsPrefill(item);
+}
+
+/**
+ * True when the item's type was set or changed in this edit and it is still
+ * missing what that type pre-fills. Untouched items loaded from storage never
+ * need it (docs/decisions.md, 2026-12-03).
+ */
+export function needsPrefill(item: DraftRoutineItem): boolean {
+  if (!item.typeTouched || item.entryTypeId === null) return false;
   switch (routineItemKind(item.entryTypeName)) {
     case 'label':
     case 'state':
-      return item.labels.length >= 1;
+      return item.labels.length === 0;
     case 'amount':
-      return parseAmount(item.amount) !== null;
+      return parseAmount(item.amount) === null;
     default:
-      return true;
+      return false;
   }
 }
 

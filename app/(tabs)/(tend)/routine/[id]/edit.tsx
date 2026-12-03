@@ -129,7 +129,12 @@ export default function EditRoutineScreen() {
         style={routineStyles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={logScreenStyles.scrollContent}>
+        {/* Without "handled", the first tap on a label suggestion while the
+            keyboard is up only dismisses the keyboard. */}
+        <ScrollView
+          contentContainerStyle={logScreenStyles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           <TextInput
             style={routineStyles.nameInput}
             value={form.name}

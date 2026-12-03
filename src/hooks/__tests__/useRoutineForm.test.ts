@@ -3,6 +3,7 @@ import {
   draftFromRoutineItem,
   isDraftItemComplete,
   makeDraftItem,
+  needsPrefill,
   toRoutineItemInputs,
   useRoutineForm,
   type DraftRoutineItem,
@@ -44,6 +45,7 @@ describe('makeDraftItem', () => {
         labels: [],
         amount: '',
         typeTouched: false,
+        autoName: '',
       }),
     );
   });
@@ -92,6 +94,20 @@ describe('isDraftItemComplete', () => {
   });
 });
 
+describe('needsPrefill', () => {
+  it('is true only for a newly typed item missing its label or amount', () => {
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: true }))).toBe(true);
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: true, labels: [OATS] }))).toBe(false);
+    expect(needsPrefill(draft({ entryTypeId: 2, entryTypeName: 'Hydration', typeTouched: true, amount: '' }))).toBe(true);
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: false }))).toBe(false);
+    expect(needsPrefill(draft({ entryTypeId: 1, entryTypeName: 'Sleep', typeTouched: true }))).toBe(false);
+  });
+
+  it('does not depend on the item name', () => {
+    expect(needsPrefill(draft({ name: '', entryTypeId: 3, entryTypeName: 'Food', typeTouched: true }))).toBe(true);
+  });
+});
+
 describe('draftFromRoutineItem', () => {
   it('round-trips amount, labels and type name, with the type untouched', () => {
     const item = draftFromRoutineItem(
@@ -112,6 +128,7 @@ describe('draftFromRoutineItem', () => {
         labels: [OATS],
         prescribedDetail: 'Big glass',
         typeTouched: false,
+        autoName: 'Oats',
       }),
     );
   });

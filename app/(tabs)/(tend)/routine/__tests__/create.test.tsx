@@ -5,8 +5,9 @@
  * be rendered in Jest/Node without a device or expo-sqlite.
  */
 import React from 'react';
+import { ScrollView } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
-import type { EntryType } from '@/lib/db/query-types';
+import type { EntryType, Label } from '@/lib/db/query-types';
 
 // ─── mocks (must be declared before module import) ────────────────────────────
 
@@ -22,10 +23,14 @@ jest.mock('@/lib/db/database', () => ({
 const mockCreateRoutine = jest.fn();
 const mockCreateRoutineItems = jest.fn();
 const mockGetEntryTypes = jest.fn();
+const mockGetLabels = jest.fn();
 jest.mock('@/lib/db/queries', () => ({
   createRoutine: (...args: unknown[]) => mockCreateRoutine(...args),
   createRoutineItems: (...args: unknown[]) => mockCreateRoutineItems(...args),
   getEntryTypes: (...args: unknown[]) => mockGetEntryTypes(...args),
+  getLabels: (...args: unknown[]) => mockGetLabels(...args),
+  getPhysicalStateLabels: jest.fn().mockResolvedValue([]),
+  createLabel: jest.fn(),
 }));
 
 // FocusDropdown uses useFocuses hook — provide a stub
@@ -41,6 +46,16 @@ function makeEntryType(id: number, name: string, title: string): EntryType {
 
 const ENTRY_TYPE_FOOD = makeEntryType(1, 'Food', 'Food');
 const ENTRY_TYPE_ACTIVITY = makeEntryType(6, 'Activity', 'Activity');
+const ENTRY_TYPE_HYDRATION = makeEntryType(2, 'Hydration', 'Replenish');
+const OATS: Label = {
+  id: 30,
+  entryTypeId: 1,
+  name: 'Oats',
+  parentId: null,
+  categoryId: null,
+  categoryName: null,
+  sortOrder: 0,
+};
 
 // eslint-disable-next-line import/first
 import CreateRoutineScreen from '../create';
@@ -48,7 +63,8 @@ import CreateRoutineScreen from '../create';
 describe('CreateRoutineScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetEntryTypes.mockResolvedValue([ENTRY_TYPE_FOOD, ENTRY_TYPE_ACTIVITY]);
+    mockGetEntryTypes.mockResolvedValue([ENTRY_TYPE_FOOD, ENTRY_TYPE_ACTIVITY, ENTRY_TYPE_HYDRATION]);
+    mockGetLabels.mockResolvedValue([OATS]);
     mockCreateRoutine.mockResolvedValue({
       id: 10,
       name: 'Morning Routine',
@@ -213,7 +229,7 @@ describe('CreateRoutineScreen', () => {
   // ── 11. items passed directly to createRoutine for atomic creation ────────
 
   it('passes items directly to createRoutine instead of calling createRoutineItems separately', async () => {
-    const { getByTestId } = render(<CreateRoutineScreen />);
+    const { getByTestId, findByTestId } = render(<CreateRoutineScreen />);
     fireEvent.changeText(getByTestId('routine-name-input'), 'Routine');
 
     // Add an item
@@ -221,9 +237,10 @@ describe('CreateRoutineScreen', () => {
     await waitFor(() => getByTestId('routine-item-0-name-input'));
     fireEvent.changeText(getByTestId('routine-item-0-name-input'), 'Breakfast');
 
-    // Select entry type
+    // Select entry type, then the label it pre-fills
     await waitFor(() => getByTestId('routine-item-0-entry-type-1'));
     fireEvent.press(getByTestId('routine-item-0-entry-type-1'));
+    fireEvent.press(await findByTestId('routine-item-0-label-suggestion-30'));
 
     await act(async () => {
       fireEvent.press(getByTestId('routine-save-button'));
@@ -234,12 +251,54 @@ describe('CreateRoutineScreen', () => {
         expect.anything(),
         expect.objectContaining({
           items: expect.arrayContaining([
-            expect.objectContaining({ name: 'Breakfast', entryTypeId: 1 }),
+            expect.objectContaining({ name: 'Breakfast', entryTypeId: 1, labelIds: [30], numericValue: null }),
           ]),
         })
       );
       expect(mockCreateRoutineItems).not.toHaveBeenCalled();
     });
+  });
+
+  it('hides Save until a Nourish item has a label', async () => {
+    const { getByTestId, queryByTestId, findByTestId } = render(<CreateRoutineScreen />);
+    fireEvent.changeText(getByTestId('routine-name-input'), 'Routine');
+    fireEvent.press(getByTestId('routine-add-item-button'));
+    fireEvent.changeText(getByTestId('routine-item-0-name-input'), 'Breakfast');
+    await waitFor(() => getByTestId('routine-item-0-entry-type-1'));
+    fireEvent.press(getByTestId('routine-item-0-entry-type-1'));
+
+    expect(queryByTestId('routine-save-button')).toBeNull();
+    expect(getByTestId('routine-item-0-hint')).toBeTruthy();
+
+    fireEvent.press(await findByTestId('routine-item-0-label-suggestion-30'));
+    expect(getByTestId('routine-save-button')).toBeTruthy();
+  });
+
+  it('passes a Replenish item\'s amount to createRoutine', async () => {
+    const { getByTestId } = render(<CreateRoutineScreen />);
+    fireEvent.changeText(getByTestId('routine-name-input'), 'Routine');
+    fireEvent.press(getByTestId('routine-add-item-button'));
+    await waitFor(() => getByTestId('routine-item-0-entry-type-2'));
+    fireEvent.press(getByTestId('routine-item-0-entry-type-2'));
+    fireEvent.changeText(getByTestId('routine-item-0-amount-input'), '20');
+
+    await act(async () => {
+      fireEvent.press(getByTestId('routine-save-button'));
+    });
+
+    await waitFor(() => {
+      expect(mockCreateRoutine).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          items: [expect.objectContaining({ name: 'Water', entryTypeId: 2, numericValue: 20, labelIds: undefined })],
+        })
+      );
+    });
+  });
+
+  it('keeps taps on suggestion chips while the keyboard is up', () => {
+    const { UNSAFE_getByType } = render(<CreateRoutineScreen />);
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
   });
 
   // ── 12. router.back() called on successful save ───────────────────────────
