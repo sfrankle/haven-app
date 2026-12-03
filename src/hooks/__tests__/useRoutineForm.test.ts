@@ -57,7 +57,7 @@ describe('isDraftItemComplete', () => {
     expect(isDraftItemComplete(draft({ entryTypeId: null }))).toBe(false);
   });
 
-  describe('when the type was set in this edit', () => {
+  describe('when the type, label or amount was touched in this edit', () => {
     it.each(['Food', 'Activity', 'Physical'])('%s needs a label', (name) => {
       const base = { entryTypeId: 9, entryTypeName: name, prefillTouched: true };
       expect(isDraftItemComplete(draft({ ...base, labels: [] }))).toBe(false);
@@ -73,7 +73,7 @@ describe('isDraftItemComplete', () => {
     });
   });
 
-  describe('when the type is untouched from storage', () => {
+  describe('when the item is untouched from storage', () => {
     it('a legacy Food item with no label is complete', () => {
       const item = draftFromRoutineItem(stored({ entryTypeName: 'Food' }));
       expect(isDraftItemComplete(item)).toBe(true);
@@ -95,7 +95,7 @@ describe('isDraftItemComplete', () => {
 });
 
 describe('needsPrefill', () => {
-  it('is true only for a newly typed item missing its label or amount', () => {
+  it('is true only for a touched item missing its label or amount', () => {
     expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true }))).toBe(true);
     expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true, labels: [OATS] }))).toBe(false);
     expect(needsPrefill(draft({ entryTypeId: 2, entryTypeName: 'Hydration', prefillTouched: true, amount: '' }))).toBe(true);
@@ -109,7 +109,7 @@ describe('needsPrefill', () => {
 });
 
 describe('draftFromRoutineItem', () => {
-  it('round-trips amount, labels and type name, with the type untouched', () => {
+  it('round-trips amount, labels and type name, with the item untouched', () => {
     const item = draftFromRoutineItem(
       stored({
         entryTypeId: 2,
