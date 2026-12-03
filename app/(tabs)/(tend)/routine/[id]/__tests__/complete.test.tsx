@@ -59,7 +59,6 @@ function makeRoutineItem(id: number, name: string, overrides?: Partial<RoutineIt
     sortOrder: id - 1,
     numericValue: null,
     labels: [],
-    labelIds: [],
     ...overrides,
   };
 }
@@ -157,7 +156,6 @@ describe('CompleteRoutineScreen', () => {
     const oats = makeRoutineItem(6, 'Oats', {
       prescribedDetail: 'One bowl',
       labels: [{ id: 30, name: 'Oats', parentName: null, categoryName: 'Grains' }],
-      labelIds: [30],
     });
     mockGetRoutineItems.mockResolvedValue([water, oats]);
     const { getByTestId } = render(<CompleteRoutineScreen />);

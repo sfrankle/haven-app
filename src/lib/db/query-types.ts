@@ -144,7 +144,6 @@ export interface RoutineItem {
   /** Pre-filled amount written to entry.numeric_value on completion; null when the item has none. */
   numericValue: number | null;
   labels: RoutineItemLabel[]; // from routine_entry_type_label
-  labelIds: number[]; // same labels, ids only
 }
 
 /**

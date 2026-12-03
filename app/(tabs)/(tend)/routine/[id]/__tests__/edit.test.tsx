@@ -78,7 +78,6 @@ function makeRoutineItem(id: number, name: string, entryTypeId: number): Routine
     sortOrder: 0,
     numericValue: null,
     labels: [],
-    labelIds: [],
   };
 }
 

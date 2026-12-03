@@ -1143,7 +1143,7 @@ export async function setRoutineArchived(db: Db, id: number, archived: boolean):
  * Note on naming: the public type is RoutineItem for a clean API, but the
  * underlying SQL table is routine_entry_type (not routine_item).
  *
- * labels (and labelIds, the same ids) are accumulated in JS from
+ * labels are accumulated in JS from
  * routine_entry_type_label rows via LEFT JOIN, with each label's name and its
  * parent's and category's names so the editor can render the chip without
  * another read.
@@ -1186,7 +1186,6 @@ export async function getRoutineItems(db: Db, routineId: number): Promise<Routin
         sortOrder: row.sort_order,
         numericValue: row.numeric_value,
         labels: [],
-        labelIds: [],
       });
     }
     if (row.label_id !== null) {
@@ -1197,7 +1196,6 @@ export async function getRoutineItems(db: Db, routineId: number): Promise<Routin
         parentName: row.label_parent_name,
         categoryName: row.label_category_name,
       });
-      item.labelIds.push(row.label_id);
     }
   }
 

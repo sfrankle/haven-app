@@ -180,7 +180,6 @@ describe('v10 routine item amount migration', () => {
     const items = await getRoutineItems(createAdapter(db), seeded.morning);
     expect(items.map((i) => i.name)).toEqual(['Oats', 'Breakfast', 'Water', 'Walk', 'Body check']);
     expect(items.every((i) => i.numericValue === null)).toBe(true);
-    expect(items[0].labelIds).toEqual([seeded.foodLabel]);
     expect(items[0].labels).toEqual([
       { id: seeded.foodLabel, name: expect.any(String), parentName: null, categoryName: expect.anything() },
     ]);
@@ -195,7 +194,7 @@ describe('v10 routine item amount migration', () => {
       associatedFocusId: null,
       checkedItems: items.map((i) => ({
         entryTypeId: i.entryTypeId,
-        labelIds: i.labelIds,
+        labelIds: i.labels.map((l) => l.id),
         numericValue: i.numericValue,
         prescribedDetail: i.prescribedDetail,
       })),

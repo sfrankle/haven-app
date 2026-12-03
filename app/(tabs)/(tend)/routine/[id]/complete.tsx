@@ -34,8 +34,7 @@ import { Button } from '@/components/Button';
 import { getRoutines, getRoutineItems, completeRoutine } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso } from '@/lib/utils/timestamp';
-import { routineItemKind } from '@/lib/utils/routine-items';
-import { HYDRATION_UNIT } from '@/constants/hydration';
+import { formatItemAmount } from '@/lib/utils/routine-items';
 import { colors, spacing, typeScale, lineHeight } from '@/constants/theme';
 import { logScreenStyles, routineStyles } from '@/constants/sharedStyles';
 import type { Routine, RoutineItem } from '@/lib/db/query-types';
@@ -115,7 +114,7 @@ export default function CompleteRoutineScreen() {
         .filter((item) => item.checked)
         .map((item) => ({
           entryTypeId: item.entryTypeId,
-          labelIds: item.labelIds,
+          labelIds: item.labels.map((l) => l.id),
           numericValue: item.numericValue,
           prescribedDetail: item.prescribedDetail,
         }));
@@ -187,9 +186,9 @@ export default function CompleteRoutineScreen() {
             </View>
 
             {/* Pre-filled amount (Replenish) — static display only */}
-            {routineItemKind(item.entryTypeName) === 'amount' && item.numericValue != null && (
+            {formatItemAmount(item.entryTypeName, item.numericValue) !== null && (
               <Text style={styles.prescribedDetail} testID={`routine-complete-item-${index}-amount`}>
-                {`${item.numericValue} ${HYDRATION_UNIT}`}
+                {formatItemAmount(item.entryTypeName, item.numericValue)}
               </Text>
             )}
 

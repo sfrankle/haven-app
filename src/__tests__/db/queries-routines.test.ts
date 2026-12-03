@@ -357,7 +357,7 @@ describe('routine query layer', () => {
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
 
-    test('labelIds is [] when no routine_entry_type_label rows', async () => {
+    test('labels is [] when no routine_entry_type_label rows', async () => {
       const routine = await createRoutine(db, { name: 'No Label Items Routine' });
       const now = `${TEST_TODAY}T09:00:00-07:00`;
       const foodId = entryTypeId(raw, 'Food');
@@ -371,12 +371,12 @@ describe('routine query layer', () => {
 
       const items = await getRoutineItems(db, routine.id);
       expect(items).toHaveLength(1);
-      expect(items[0].labelIds).toEqual([]);
+      expect(items[0].labels).toEqual([]);
 
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
 
-    test('labelIds contains correct label IDs when rows exist', async () => {
+    test('labels contain the correct label IDs when rows exist', async () => {
       const routine = await createRoutine(db, { name: 'Labeled Items Routine' });
       const now = `${TEST_TODAY}T09:00:00-07:00`;
       const foodId = entryTypeId(raw, 'Food');
@@ -409,9 +409,10 @@ describe('routine query layer', () => {
 
       const items = await getRoutineItems(db, routine.id);
       expect(items).toHaveLength(1);
-      expect(items[0].labelIds).toHaveLength(2);
-      expect(items[0].labelIds).toContain(labelRows[0].id);
-      expect(items[0].labelIds).toContain(labelRows[1].id);
+      const ids = items[0].labels.map((l) => l.id);
+      expect(ids).toHaveLength(2);
+      expect(ids).toContain(labelRows[0].id);
+      expect(ids).toContain(labelRows[1].id);
 
       raw.prepare(`DELETE FROM routine WHERE id = ?`).run(routine.id);
     });
@@ -1343,7 +1344,7 @@ describe('routine query layer', () => {
       expect(items.map((i) => i.numericValue)).toEqual([16, null]);
     });
 
-    test('getRoutineItems returns labels with name and parentName alongside labelIds', async () => {
+    test('getRoutineItems returns labels with name and parentName', async () => {
       const food = labelOf('Food');
       const state = physicalChildLabel();
       const routine = await makeRoutine('Labels Routine', [
@@ -1357,13 +1358,10 @@ describe('routine query layer', () => {
       expect(items[0].labels).toEqual([
         { id: food.id, name: food.name, parentName: null, categoryName: food.categoryName },
       ]);
-      expect(items[0].labelIds).toEqual([food.id]);
       expect(items[1].labels).toEqual([
         { id: state.id, name: state.name, parentName: state.parentName, categoryName: null },
       ]);
-      expect(items[1].labelIds).toEqual([state.id]);
       expect(items[2].labels).toEqual([]);
-      expect(items[2].labelIds).toEqual([]);
     });
 
     test('a Replenish amount lands on the entry and counts toward the day\'s water total', async () => {
@@ -1444,7 +1442,7 @@ describe('routine query layer', () => {
           associatedFocusId: null,
           checkedItems: items.map((i) => ({
             entryTypeId: i.entryTypeId,
-            labelIds: i.labelIds,
+            labelIds: i.labels.map((l) => l.id),
             numericValue: i.numericValue,
             prescribedDetail: i.prescribedDetail,
           })),

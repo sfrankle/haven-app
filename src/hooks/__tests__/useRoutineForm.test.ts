@@ -30,7 +30,6 @@ function stored(overrides: Partial<RoutineItem>): RoutineItem {
     sortOrder: 0,
     numericValue: null,
     labels: [],
-    labelIds: [],
     ...overrides,
   };
 }
@@ -116,7 +115,6 @@ describe('draftFromRoutineItem', () => {
         entryTypeName: 'Hydration',
         numericValue: 12.5,
         labels: [OATS],
-        labelIds: [OATS.id],
         prescribedDetail: 'Big glass',
       }),
     );
