@@ -45,12 +45,47 @@ appId: com.haven.app
 # ScrollView now uses flexGrow rather than flex: 1 (#195).
 - tapOn:
     id: "routine-edit-add-item-button"
+
+# Slumber (Sleep, id 1) and Unveil (Emotion, id 4) are not offered for new
+# items. Seed order: Sleep,Hydration,Food,Emotion,Physical,Activity.
+- assertNotVisible:
+    id: "routine-edit-item-1-entry-type-1"
+- assertNotVisible:
+    id: "routine-edit-item-1-entry-type-4"
+
 - tapOn:
     id: "routine-edit-item-1-name-input"
 - inputText: "Evening walk"
 - hideKeyboard
 - tapOn:
     id: "routine-edit-item-1-entry-type-6"   # Activity
+
+# A Journey item pre-fills one label. The typed name is kept.
+- tapOn:
+    id: "routine-edit-item-1-label-search"
+- inputText: "Walk"
+- hideKeyboard
+- tapOn:
+    id: "routine-edit-item-1-label-suggestion-.*"
+- assertVisible:
+    id: "routine-edit-item-1-label-chip-.*"
+
+# --- Add a Replenish item: its amount starts at the log screen's 16 oz ---
+- scrollUntilVisible:
+    element:
+      id: "routine-edit-add-item-button"
+    direction: DOWN
+- tapOn:
+    id: "routine-edit-add-item-button"
+- scrollUntilVisible:
+    element:
+      id: "routine-edit-item-2-entry-type-2"   # Hydration
+    direction: DOWN
+- tapOn:
+    id: "routine-edit-item-2-entry-type-2"
+- assertVisible:
+    id: "routine-edit-item-2-amount-input"
+    text: "16"
 
 - scrollUntilVisible:
     element:
@@ -70,3 +105,10 @@ appId: com.haven.app
 - tapOn:
     id: "settings-routine-edit-1"
 - assertVisible: "Evening walk"
+- scrollUntilVisible:
+    element:
+      id: "routine-edit-item-2-amount-input"
+    direction: DOWN
+- assertVisible:
+    id: "routine-edit-item-2-amount-input"
+    text: "16"

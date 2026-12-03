@@ -1,5 +1,6 @@
 # Shared subflow: creates a Morning-block Routine named "Morning Flow" with a
-# single Food item, starting from the Tend dashboard.
+# single Food item pre-filled with the label Coffee, starting from the Tend
+# dashboard. The item's name is left empty so it fills in from the label.
 #
 # Time-of-day stability: the Routine is deliberately given the *Morning* block.
 # The dashboard groups a due Routine as "due now" once any configured block has
@@ -35,12 +36,23 @@ appId: com.haven.app
 - tapOn:
     id: "routine-add-item-button"
 - tapOn:
-    id: "routine-item-0-name-input"
-- inputText: "Breakfast"
-- hideKeyboard
-- tapOn:
     id: "routine-item-0-entry-type-3"   # Food. Seed order is Sleep,Hydration,Food,…
                                         # (v2__seed-base.sql) — id 3, not 1.
+
+# A Food item pre-fills one label; Save stays hidden until it has one.
+- tapOn:
+    id: "routine-item-0-label-search"
+- inputText: "Coffee"
+# The ScrollView persists taps while the keyboard is up, but a suggestion chip
+# can still sit under the IME window; dismiss it first, as above.
+- hideKeyboard
+- tapOn:
+    id: "routine-item-0-label-suggestion-.*"
+- assertVisible:
+    id: "routine-item-0-label-chip-.*"
+- assertVisible:
+    id: "routine-item-0-name-input"
+    text: "Coffee"
 
 - tapOn:
     id: "routine-save-button"
