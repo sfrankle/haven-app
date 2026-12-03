@@ -27,6 +27,7 @@ Haven uses an issue-driven development workflow. All work flows through GitHub I
 | `technical-task` | Implementation unit linked to a user story |
 | `needs-approval` | Claude-drafted issue awaiting human review; remove label to approve |
 | `ai-authored` | Added to every issue, milestone, or PR Claude creates |
+| `feedback` | Found while testing a pre-release on the phone; fix before the milestone's release |
 
 ---
 
@@ -44,6 +45,11 @@ Haven uses an issue-driven development workflow. All work flows through GitHub I
 3. Human approves the milestone
 4. Claude invokes **`break-down-user-stories`** to create technical task issues with detailed acceptance criteria
 5. Use **`next-task`** to determine what to pick up next
+6. When the milestone's tasks are merged, tag `main` as a pre-release (`v0.X.0-alpha.1`) and install the APK from the GitHub release on the phone
+7. Bugs and tweaks found on the phone become issues in the same milestone with the `feedback` label; further test builds get `-alpha.2`, `-alpha.3`
+8. When the feedback issues are closed, tag the release (`v0.X.0`) and close the milestone
+
+The Android release workflow marks any tag with a `-` suffix as a GitHub pre-release.
 
 ---
 

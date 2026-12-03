@@ -51,3 +51,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ./haven.apk
+          # A tag with a suffix (v0.3.0-alpha.1) is a phone-test build; a plain tag (v0.3.0) is the release.
+          prerelease: ${{ contains(github.ref_name, '-') }}
