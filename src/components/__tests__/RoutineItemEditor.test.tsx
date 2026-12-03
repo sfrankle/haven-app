@@ -190,7 +190,7 @@ describe('RoutineItemEditor', () => {
         labels: [],
         amount: '16',
         prescribedDetail: '',
-        typeTouched: true,
+        prefillTouched: true,
       }),
     );
   });
@@ -231,5 +231,45 @@ describe('RoutineItemEditor', () => {
     );
     await waitFor(() => expect(getByTestId(`${P}-label-search`)).toBeTruthy());
     expect(queryByText('Choose what this logs.')).toBeNull();
+  });
+
+  it('removing the label from a saved item requires a new one', () => {
+    const onChange = jest.fn();
+    const { getByTestId, queryByText } = render(
+      <Harness
+        initial={draft({ name: 'Oats', entryTypeId: FOOD.id, entryTypeName: 'Food', labels: [{ id: OATS.id, name: OATS.name, parentName: null, categoryName: null }], autoName: 'Oats' })}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.press(getByTestId(`${P}-label-chip-${OATS.id}`));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ labels: [], prefillTouched: true }));
+    expect(queryByText('Choose what this logs.')).toBeTruthy();
+  });
+
+  it('clearing the amount on a saved Replenish item requires a new one', () => {
+    const { getByTestId, queryByText } = render(
+      <Harness initial={draft({ name: 'Water', entryTypeId: HYDRATION.id, entryTypeName: 'Hydration', amount: '16' })} />,
+    );
+    fireEvent.changeText(getByTestId(`${P}-amount-input`), '');
+    expect(queryByText('Add an amount.')).toBeTruthy();
+  });
+
+  it('a deselected legacy Slumber type stays on screen so it can be picked again', () => {
+    const { getByTestId } = render(
+      <Harness initial={draft({ name: 'Sleep', entryTypeId: SLEEP.id, entryTypeName: 'Sleep' })} />,
+    );
+    fireEvent.press(getByTestId(`${P}-entry-type-${SLEEP.id}`));
+    expect(getByTestId(`${P}-entry-type-${SLEEP.id}`)).toBeTruthy();
+    fireEvent.press(getByTestId(`${P}-entry-type-${SLEEP.id}`));
+    expect(getByTestId(`${P}-entry-type-${SLEEP.id}`).props.accessibilityState).toEqual({ selected: true });
+  });
+
+  it('a Replenish item auto-named Water is renamed by a label picked after switching type', async () => {
+    const { getByTestId, findByTestId } = render(<Harness initial={draft()} />);
+    fireEvent.press(getByTestId(`${P}-entry-type-${HYDRATION.id}`));
+    expect(getByTestId(`${P}-name-input`).props.value).toBe('Water');
+    fireEvent.press(getByTestId(`${P}-entry-type-${FOOD.id}`));
+    fireEvent.press(await findByTestId(`${P}-label-suggestion-${OATS.id}`));
+    expect(getByTestId(`${P}-name-input`).props.value).toBe('Oats');
   });
 });

@@ -44,7 +44,7 @@ describe('makeDraftItem', () => {
         entryTypeName: null,
         labels: [],
         amount: '',
-        typeTouched: false,
+        prefillTouched: false,
         autoName: '',
       }),
     );
@@ -59,13 +59,13 @@ describe('isDraftItemComplete', () => {
 
   describe('when the type was set in this edit', () => {
     it.each(['Food', 'Activity', 'Physical'])('%s needs a label', (name) => {
-      const base = { entryTypeId: 9, entryTypeName: name, typeTouched: true };
+      const base = { entryTypeId: 9, entryTypeName: name, prefillTouched: true };
       expect(isDraftItemComplete(draft({ ...base, labels: [] }))).toBe(false);
       expect(isDraftItemComplete(draft({ ...base, labels: [name === 'Physical' ? CRAMPING : OATS] }))).toBe(true);
     });
 
     it('Hydration needs an amount above zero', () => {
-      const base = { entryTypeId: 2, entryTypeName: 'Hydration', typeTouched: true };
+      const base = { entryTypeId: 2, entryTypeName: 'Hydration', prefillTouched: true };
       expect(isDraftItemComplete(draft({ ...base, amount: '' }))).toBe(false);
       expect(isDraftItemComplete(draft({ ...base, amount: '0' }))).toBe(false);
       expect(isDraftItemComplete(draft({ ...base, amount: 'abc' }))).toBe(false);
@@ -90,21 +90,21 @@ describe('isDraftItemComplete', () => {
   });
 
   it.each(['Sleep', 'Emotion'])('%s never has a type-specific requirement', (name) => {
-    expect(isDraftItemComplete(draft({ entryTypeId: 1, entryTypeName: name, typeTouched: true }))).toBe(true);
+    expect(isDraftItemComplete(draft({ entryTypeId: 1, entryTypeName: name, prefillTouched: true }))).toBe(true);
   });
 });
 
 describe('needsPrefill', () => {
   it('is true only for a newly typed item missing its label or amount', () => {
-    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: true }))).toBe(true);
-    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: true, labels: [OATS] }))).toBe(false);
-    expect(needsPrefill(draft({ entryTypeId: 2, entryTypeName: 'Hydration', typeTouched: true, amount: '' }))).toBe(true);
-    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', typeTouched: false }))).toBe(false);
-    expect(needsPrefill(draft({ entryTypeId: 1, entryTypeName: 'Sleep', typeTouched: true }))).toBe(false);
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true }))).toBe(true);
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true, labels: [OATS] }))).toBe(false);
+    expect(needsPrefill(draft({ entryTypeId: 2, entryTypeName: 'Hydration', prefillTouched: true, amount: '' }))).toBe(true);
+    expect(needsPrefill(draft({ entryTypeId: 3, entryTypeName: 'Food', prefillTouched: false }))).toBe(false);
+    expect(needsPrefill(draft({ entryTypeId: 1, entryTypeName: 'Sleep', prefillTouched: true }))).toBe(false);
   });
 
   it('does not depend on the item name', () => {
-    expect(needsPrefill(draft({ name: '', entryTypeId: 3, entryTypeName: 'Food', typeTouched: true }))).toBe(true);
+    expect(needsPrefill(draft({ name: '', entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true }))).toBe(true);
   });
 });
 
@@ -127,7 +127,7 @@ describe('draftFromRoutineItem', () => {
         amount: '12.5',
         labels: [OATS],
         prescribedDetail: 'Big glass',
-        typeTouched: false,
+        prefillTouched: false,
         autoName: 'Oats',
       }),
     );
@@ -162,7 +162,7 @@ describe('useRoutineForm canSave', () => {
     const { result } = renderHook(() => useRoutineForm());
     act(() => {
       result.current.setName('Morning');
-      result.current.setItems([draft({ key: 'a', name: 'Oats', entryTypeId: 3, entryTypeName: 'Food', typeTouched: true })]);
+      result.current.setItems([draft({ key: 'a', name: 'Oats', entryTypeId: 3, entryTypeName: 'Food', prefillTouched: true })]);
     });
     expect(result.current.canSave).toBe(false);
 

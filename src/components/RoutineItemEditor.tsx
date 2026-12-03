@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, lineHeight, spacing, typeScale } from '@/constants/theme';
 import { routineStyles } from '@/constants/sharedStyles';
@@ -7,7 +7,7 @@ import {
   colorForFoodLabel,
   colorForPhysicalLabel,
 } from '@/constants/chipColors';
-import { ChipTray } from './ChipTray';
+import { ChipTray, type ChipTrayItem } from './ChipTray';
 import { LabelSearchPicker } from './LabelSearchPicker';
 import { NumericInput } from './NumericInput';
 import { getLabels, getPhysicalStateLabels } from '@/lib/db/queries';
@@ -45,7 +45,7 @@ function toRoutineItemLabel(label: Label): RoutineItemLabel {
   };
 }
 
-function chipFor(entryTypeName: string | null, label: RoutineItemLabel) {
+function chipFor(entryTypeName: string | null, label: RoutineItemLabel): ChipTrayItem {
   if (entryTypeName === 'Physical') {
     return {
       id: label.id,
@@ -82,8 +82,11 @@ export function RoutineItemEditor({
   onMoveDown,
 }: Props) {
   const kind = routineItemKind(item.entryTypeName);
+  // A saved item of a type no longer offered (Slumber, Unveil) keeps its chip
+  // for the whole edit, so deselecting it can be undone.
+  const [loadedTypeId] = useState(item.entryTypeId);
   const visibleTypes = entryTypes.filter(
-    (et) => isOfferedItemType(et.name) || et.id === item.entryTypeId,
+    (et) => isOfferedItemType(et.name) || et.id === item.entryTypeId || et.id === loadedTypeId,
   );
   const showDetail = supportsDetail(item.entryTypeName) || item.prescribedDetail.trim() !== '';
   const showHint = needsPrefill(item);
@@ -98,10 +101,11 @@ export function RoutineItemEditor({
       labels: [],
       amount: nextKind === 'amount' ? HYDRATION_DEFAULT_AMOUNT : '',
       prescribedDetail: supportsDetail(next?.name ?? null) ? item.prescribedDetail : '',
-      typeTouched: true,
+      prefillTouched: true,
     };
     if (nextKind === 'amount' && item.name.trim() === '') {
       patch.name = 'Water';
+      patch.autoName = 'Water';
     }
     onUpdate(patch);
   }
@@ -122,7 +126,7 @@ export function RoutineItemEditor({
       return (
         <NumericInput
           value={item.amount}
-          onChangeText={(text) => onUpdate({ amount: text })}
+          onChangeText={(text) => onUpdate({ amount: text, prefillTouched: true })}
           unit={HYDRATION_UNIT}
           testID={`${testIDPrefix}-amount-input`}
         />
@@ -134,7 +138,7 @@ export function RoutineItemEditor({
       return (
         <ChipTray
           chips={item.labels.map((l) => chipFor(item.entryTypeName, l))}
-          onRemove={() => onUpdate({ labels: [] })}
+          onRemove={() => onUpdate({ labels: [], prefillTouched: true })}
           testID={`${testIDPrefix}-label`}
         />
       );

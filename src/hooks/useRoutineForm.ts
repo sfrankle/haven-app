@@ -21,11 +21,12 @@ export interface DraftRoutineItem {
   prescribedDetail: string;
   instructionNote: string;
   /**
-   * True once the type has been set or changed in this edit. Only then does
-   * the type's label or amount requirement apply, so an untouched item saved
-   * before items pre-filled entries never blocks Save (docs/decisions.md).
+   * True once the type, label or amount has been set, changed or removed in
+   * this edit. Only then does the type's label or amount requirement apply, so
+   * an untouched item saved before items pre-filled entries never blocks Save
+   * (docs/decisions.md).
    */
-  typeTouched: boolean;
+  prefillTouched: boolean;
   /**
    * The name last filled in from a picked label. While the name still equals
    * it, picking another label renames the item; once the user types their
@@ -44,7 +45,7 @@ export function makeDraftItem(): DraftRoutineItem {
     amount: '',
     prescribedDetail: '',
     instructionNote: '',
-    typeTouched: false,
+    prefillTouched: false,
     autoName: '',
   };
 }
@@ -59,7 +60,7 @@ export function draftFromRoutineItem(item: RoutineItem): DraftRoutineItem {
     amount: item.numericValue != null ? String(item.numericValue) : '',
     prescribedDetail: item.prescribedDetail ?? '',
     instructionNote: item.instructionNote ?? '',
-    typeTouched: false,
+    prefillTouched: false,
     autoName: item.labels[0]?.name ?? '',
   };
 }
@@ -80,7 +81,7 @@ export function isDraftItemComplete(item: DraftRoutineItem): boolean {
  * need it (docs/decisions.md, 2026-12-03).
  */
 export function needsPrefill(item: DraftRoutineItem): boolean {
-  if (!item.typeTouched || item.entryTypeId === null) return false;
+  if (!item.prefillTouched || item.entryTypeId === null) return false;
   switch (routineItemKind(item.entryTypeName)) {
     case 'label':
     case 'state':
