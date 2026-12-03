@@ -125,6 +125,7 @@ erDiagram
         INTEGER sort_order
         TEXT created_at
         TEXT updated_at
+        REAL numeric_value
     }
 
     routine_entry_type_label {
@@ -182,5 +183,7 @@ erDiagram
 **entry.routine_completion_id** — nullable FK to `routine_completion`. Groups all entries created in a single routine completion event. `ON DELETE SET NULL` for the same reason. Completion state per time block is derived at query time by joining `entry.routine_completion_id → routine_completion.created_at` filtered by `routine_time_block.time_block`.
 
 **routine.updated_at** and **routine_entry_type.updated_at** — application code is responsible for keeping these current on any mutation. Mutations to child join tables (`routine_entry_type_label`, `routine_time_block`) should also update the parent `updated_at` if the change is user-visible.
+
+**routine_entry_type.numeric_value** — nullable (added in v10). The pre-filled amount a Routine item writes to `entry.numeric_value` on completion, in the same unit as a hand-logged entry of that type (oz for Replenish today). `NULL` for items with no amount, including every item created before v10.
 
 **routine_completion** — intentionally has no `updated_at`; it is immutable once inserted. The `created_at` text stores the ISO wall-clock timestamp of the completion event. Application code must insert `routine_completion` first and use the returned row ID when building the entry batch.

@@ -29,36 +29,57 @@ export const MIGRATION_FILES = [
   'v7__seed-physical.sql',
   'v8__focus-tables.sql',
   'v9__routine-tables.sql',
+  'v10__routine-item-amount.sql',
 ];
 
 export function readMigration(filename: string): string {
   return readFileSync(path.join(MIGRATIONS_DIR, filename), 'utf8');
 }
 
-export function applyAllMigrations(db: Database.Database): void {
-  for (const file of MIGRATION_FILES) {
-    const sql = readMigration(file);
-    // Split on statement boundaries so we can handle ALTER TABLE ADD COLUMN
-    // idempotently. SQLite does not support `ALTER TABLE ADD COLUMN IF NOT
-    // EXISTS`, but the production runner (user_version-gated) never re-applies
-    // a migration. In tests that call applyAllMigrations twice (idempotency
-    // checks), "duplicate column name" errors on ALTER TABLE are expected and
-    // safe to ignore.
-    const statements = sql
-      .split(/;\s*\n/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    for (const stmt of statements) {
-      try {
-        db.exec(stmt.endsWith(';') ? stmt : stmt + ';');
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes('duplicate column name')) {
-          // ALTER TABLE ADD COLUMN re-applied — safe to ignore in test context
-          continue;
-        }
-        throw err;
+/**
+ * Applies the migrations in order.
+ * Pass `through` (a filename from MIGRATION_FILES) to stop after that
+ * migration, e.g. to build a database as an older release left it before
+ * testing the next migration's effect on existing data.
+ */
+export function applyAllMigrations(
+  db: Database.Database,
+  options?: { through?: string },
+): void {
+  let files = MIGRATION_FILES;
+  if (options?.through !== undefined) {
+    const last = MIGRATION_FILES.indexOf(options.through);
+    if (last === -1) throw new Error(`Unknown migration '${options.through}'`);
+    files = MIGRATION_FILES.slice(0, last + 1);
+  }
+  for (const file of files) {
+    applyMigration(db, file);
+  }
+}
+
+/** Applies a single migration file. */
+export function applyMigration(db: Database.Database, filename: string): void {
+  const sql = readMigration(filename);
+  // Split on statement boundaries so we can handle ALTER TABLE ADD COLUMN
+  // idempotently. SQLite does not support `ALTER TABLE ADD COLUMN IF NOT
+  // EXISTS`, but the production runner (user_version-gated) never re-applies
+  // a migration. In tests that apply migrations twice (idempotency checks),
+  // "duplicate column name" errors on ALTER TABLE are expected and safe to
+  // ignore.
+  const statements = sql
+    .split(/;\s*\n/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  for (const stmt of statements) {
+    try {
+      db.exec(stmt.endsWith(';') ? stmt : stmt + ';');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('duplicate column name')) {
+        // ALTER TABLE ADD COLUMN re-applied — safe to ignore in test context
+        continue;
       }
+      throw err;
     }
   }
 }

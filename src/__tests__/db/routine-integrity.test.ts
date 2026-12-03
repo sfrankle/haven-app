@@ -11,7 +11,7 @@ const TEST_TS = '2026-05-22T10:00:00.000Z';
 
 const EXPECTED_ROUTINE_SCHEMA: Record<string, string[]> = {
   routine: ['id', 'name', 'associated_focus_id', 'frequency_note', 'sort_order', 'archived', 'created_at', 'updated_at'],
-  routine_entry_type: ['id', 'routine_id', 'name', 'entry_type_id', 'prescribed_detail', 'instruction_note', 'sort_order', 'created_at', 'updated_at'],
+  routine_entry_type: ['id', 'routine_id', 'name', 'entry_type_id', 'prescribed_detail', 'instruction_note', 'sort_order', 'created_at', 'updated_at', 'numeric_value'],
   routine_entry_type_label: ['routine_entry_type_id', 'label_id'],
   routine_time_block: ['routine_id', 'time_block'],
   routine_completion: ['id', 'routine_id', 'created_at'],

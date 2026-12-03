@@ -1,0 +1,11 @@
+-- Pre-filled amount for a Routine item (a Replenish amount in oz today).
+-- Nullable with no default: items created on v9 have no amount, read NULL,
+-- and keep completing exactly as before. No backfill, no rewrite.
+--
+-- Known risk, not addressed here: the runner in database.ts records
+-- user_version only AFTER this migration's transaction commits. If the app
+-- dies between that commit and the PRAGMA write, the next launch re-runs this
+-- file and ALTER TABLE ADD COLUMN fails with "duplicate column name", because
+-- SQLite has no ADD COLUMN IF NOT EXISTS. v9 carries the same risk for its
+-- two entry columns.
+ALTER TABLE routine_entry_type ADD COLUMN numeric_value REAL;
