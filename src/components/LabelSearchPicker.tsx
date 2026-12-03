@@ -18,7 +18,7 @@ interface LabelSearchPickerProps<L extends Label> {
     options: { search?: string; limit?: number },
   ) => Promise<L[]>;
   /** Already-selected labels, filtered out of the suggestions. */
-  excludeIds: ReadonlySet<number>;
+  excludeIds?: ReadonlySet<number>;
   /** Called when a suggestion is tapped. */
   onSelect: (label: L) => void;
   /**
@@ -73,7 +73,7 @@ export function LabelSearchPicker<L extends Label>({
   }, [fetchSuggestions]);
 
   const suggestions = useMemo(
-    () => rawSuggestions.filter((l) => !excludeIds.has(l.id)),
+    () => rawSuggestions.filter((l) => !excludeIds?.has(l.id)),
     [rawSuggestions, excludeIds],
   );
 

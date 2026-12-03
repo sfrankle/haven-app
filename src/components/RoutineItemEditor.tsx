@@ -16,13 +16,12 @@ import {
   isOfferedItemType,
   itemSearchPlaceholder,
   routineItemKind,
+  routineItemRule,
   supportsDetail,
 } from '@/lib/utils/routine-items';
-import { HYDRATION_DEFAULT_AMOUNT, HYDRATION_UNIT } from '@/constants/hydration';
 import { needsPrefill, type DraftRoutineItem } from '@/hooks/useRoutineForm';
+import type { Db } from '@/lib/db/queries';
 import type { EntryType, Label, RoutineItemLabel } from '@/lib/db/query-types';
-
-const NO_EXCLUSIONS: ReadonlySet<number> = new Set();
 
 interface Props {
   index: number;
@@ -45,9 +44,32 @@ function toRoutineItemLabel(label: Label): RoutineItemLabel {
   };
 }
 
-function chipFor(entryTypeName: string | null, label: RoutineItemLabel): ChipTrayItem {
-  if (entryTypeName === 'Physical') {
-    return {
+interface LabelSource {
+  fetchLabels: (
+    db: Db,
+    entryTypeId: number,
+    options: { search?: string; limit?: number },
+  ) => Promise<Label[]>;
+  /** The chip a picked label shows, styled as on the type's log screen. */
+  chip: (label: RoutineItemLabel) => ChipTrayItem;
+  /** Suggestion chip colour, matching the type's log screen; absent means plain. */
+  suggestionColor?: (label: Label) => string | undefined;
+}
+
+/** Where each label-picking item type gets its labels and how it draws them. */
+const LABEL_SOURCES: Record<string, LabelSource> = {
+  Food: {
+    fetchLabels: getLabels,
+    chip: (label) => ({ id: label.id, label: label.name, color: colorForFoodLabel(label) }),
+  },
+  Activity: {
+    fetchLabels: getLabels,
+    chip: (label) => ({ id: label.id, label: label.name, color: colorForActivityLabel(label) }),
+    suggestionColor: colorForActivityLabel,
+  },
+  Physical: {
+    fetchLabels: getPhysicalStateLabels,
+    chip: (label) => ({
       id: label.id,
       label: formatChipLabel({
         kind: 'state',
@@ -57,11 +79,9 @@ function chipFor(entryTypeName: string | null, label: RoutineItemLabel): ChipTra
         severity: null,
       }),
       color: colorForPhysicalLabel(),
-    };
-  }
-  const color = entryTypeName === 'Activity' ? colorForActivityLabel(label) : colorForFoodLabel(label);
-  return { id: label.id, label: label.name, color };
-}
+    }),
+  },
+};
 
 /**
  * Edits one Routine item, which is a pre-filled log entry for its type.
@@ -82,11 +102,13 @@ export function RoutineItemEditor({
   onMoveDown,
 }: Props) {
   const kind = routineItemKind(item.entryTypeName);
+  const amountRule = routineItemRule(item.entryTypeName)?.amount;
+  const labelSource = item.entryTypeName !== null ? LABEL_SOURCES[item.entryTypeName] : undefined;
   // A saved item of a type no longer offered (Slumber, Unveil) keeps its chip
   // for the whole edit, so deselecting it can be undone.
   const [loadedTypeId] = useState(item.entryTypeId);
   const visibleTypes = entryTypes.filter(
-    (et) => isOfferedItemType(et.name) || et.id === item.entryTypeId || et.id === loadedTypeId,
+    (et) => isOfferedItemType(et.name) || et.id === loadedTypeId,
   );
   const showDetail = supportsDetail(item.entryTypeName) || item.prescribedDetail.trim() !== '';
   const showHint = needsPrefill(item);
@@ -94,18 +116,18 @@ export function RoutineItemEditor({
   function handleTypePress(et: EntryType) {
     // Tapping the selected type clears it.
     const next = item.entryTypeId === et.id ? null : et;
-    const nextKind = routineItemKind(next?.name ?? null);
+    const nextAmount = routineItemRule(next?.name ?? null)?.amount;
     const patch: Partial<DraftRoutineItem> = {
       entryTypeId: next?.id ?? null,
       entryTypeName: next?.name ?? null,
       labels: [],
-      amount: nextKind === 'amount' ? HYDRATION_DEFAULT_AMOUNT : '',
+      amount: nextAmount?.defaultValue ?? '',
       prescribedDetail: supportsDetail(next?.name ?? null) ? item.prescribedDetail : '',
       prefillTouched: true,
     };
-    if (nextKind === 'amount' && item.name.trim() === '') {
-      patch.name = 'Water';
-      patch.autoName = 'Water';
+    if (nextAmount && item.name.trim() === '') {
+      patch.name = nextAmount.defaultName;
+      patch.autoName = nextAmount.defaultName;
     }
     onUpdate(patch);
   }
@@ -122,22 +144,22 @@ export function RoutineItemEditor({
 
   function renderTypeInput() {
     if (item.entryTypeId === null) return null;
-    if (kind === 'amount') {
+    if (amountRule) {
       return (
         <NumericInput
           value={item.amount}
           onChangeText={(text) => onUpdate({ amount: text, prefillTouched: true })}
-          unit={HYDRATION_UNIT}
+          unit={amountRule.unit}
           testID={`${testIDPrefix}-amount-input`}
         />
       );
     }
-    if (kind !== 'label' && kind !== 'state') return null;
+    if (!labelSource) return null;
 
     if (item.labels.length > 0) {
       return (
         <ChipTray
-          chips={item.labels.map((l) => chipFor(item.entryTypeName, l))}
+          chips={item.labels.map(labelSource.chip)}
           onRemove={() => onUpdate({ labels: [], prefillTouched: true })}
           testID={`${testIDPrefix}-label`}
         />
@@ -148,13 +170,12 @@ export function RoutineItemEditor({
       <LabelSearchPicker
         key={item.entryTypeId}
         entryTypeId={item.entryTypeId}
-        fetchLabels={kind === 'state' ? getPhysicalStateLabels : getLabels}
-        excludeIds={NO_EXCLUSIONS}
+        fetchLabels={labelSource.fetchLabels}
         onSelect={handleLabel}
         onAddCustom={handleLabel}
         placeholder={itemSearchPlaceholder(item.entryTypeName)}
         autoFocus={false}
-        suggestionColor={item.entryTypeName === 'Activity' ? colorForActivityLabel : undefined}
+        suggestionColor={labelSource.suggestionColor}
         testIDPrefix={`${testIDPrefix}-label`}
       />
     );

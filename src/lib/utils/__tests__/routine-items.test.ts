@@ -1,5 +1,4 @@
 import {
-  ROUTINE_ITEM_TYPE_NAMES,
   composeRoutineEntryNotes,
   isOfferedItemType,
   parseAmount,
@@ -27,10 +26,9 @@ describe('routineItemKind', () => {
 
 describe('isOfferedItemType', () => {
   it('offers Food, Hydration, Activity and Physical', () => {
-    for (const name of ROUTINE_ITEM_TYPE_NAMES) {
+    for (const name of ['Food', 'Hydration', 'Activity', 'Physical']) {
       expect(isOfferedItemType(name)).toBe(true);
     }
-    expect([...ROUTINE_ITEM_TYPE_NAMES].sort()).toEqual(['Activity', 'Food', 'Hydration', 'Physical']);
   });
 
   it('does not offer Sleep or Emotion', () => {
