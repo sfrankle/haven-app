@@ -7,6 +7,7 @@ export { SaveConfirmation } from './SaveConfirmation';
 export { SaveErrorMessage } from './SaveErrorMessage';
 export { Screen } from './Screen';
 export { SearchBar } from './SearchBar';
+export { LabelSearchPicker } from './LabelSearchPicker';
 export { Surface } from './Surface';
 export { TAB_BAR_SCREEN_OPTIONS, TAB_ICON_MAP, makeTabBarIcon } from './TabBar';
 export { SplitPane } from './SplitPane';
