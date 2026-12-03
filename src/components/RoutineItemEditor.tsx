@@ -14,23 +14,15 @@ import { getLabels, getPhysicalStateLabels } from '@/lib/db/queries';
 import { formatChipLabel } from '@/lib/utils/physicalChipLabel';
 import {
   isOfferedItemType,
+  itemSearchPlaceholder,
   routineItemKind,
   supportsDetail,
 } from '@/lib/utils/routine-items';
+import { HYDRATION_DEFAULT_AMOUNT, HYDRATION_UNIT } from '@/constants/hydration';
 import { needsPrefill, type DraftRoutineItem } from '@/hooks/useRoutineForm';
 import type { EntryType, Label, RoutineItemLabel } from '@/lib/db/query-types';
 
-/** Same default as the Replenish log screen. */
-const DEFAULT_AMOUNT = '16';
-/** Same unit as the Replenish log screen; there is no unit preference yet. */
-const AMOUNT_UNIT = 'oz';
 const NO_EXCLUSIONS: ReadonlySet<number> = new Set();
-
-const SEARCH_PLACEHOLDERS: Record<string, string> = {
-  Food: 'Search foods',
-  Activity: 'Search activities',
-  Physical: 'Search sensations',
-};
 
 interface Props {
   index: number;
@@ -97,24 +89,15 @@ export function RoutineItemEditor({
   const showHint = needsPrefill(item);
 
   function handleTypePress(et: EntryType) {
-    if (item.entryTypeId === et.id) {
-      onUpdate({
-        entryTypeId: null,
-        entryTypeName: null,
-        labels: [],
-        amount: '',
-        prescribedDetail: '',
-        typeTouched: true,
-      });
-      return;
-    }
-    const nextKind = routineItemKind(et.name);
+    // Tapping the selected type clears it.
+    const next = item.entryTypeId === et.id ? null : et;
+    const nextKind = routineItemKind(next?.name ?? null);
     const patch: Partial<DraftRoutineItem> = {
-      entryTypeId: et.id,
-      entryTypeName: et.name,
+      entryTypeId: next?.id ?? null,
+      entryTypeName: next?.name ?? null,
       labels: [],
-      amount: nextKind === 'amount' ? DEFAULT_AMOUNT : '',
-      prescribedDetail: supportsDetail(et.name) ? item.prescribedDetail : '',
+      amount: nextKind === 'amount' ? HYDRATION_DEFAULT_AMOUNT : '',
+      prescribedDetail: supportsDetail(next?.name ?? null) ? item.prescribedDetail : '',
       typeTouched: true,
     };
     if (nextKind === 'amount' && item.name.trim() === '') {
@@ -140,7 +123,7 @@ export function RoutineItemEditor({
         <NumericInput
           value={item.amount}
           onChangeText={(text) => onUpdate({ amount: text })}
-          unit={AMOUNT_UNIT}
+          unit={HYDRATION_UNIT}
           testID={`${testIDPrefix}-amount-input`}
         />
       );
@@ -157,28 +140,15 @@ export function RoutineItemEditor({
       );
     }
 
-    const placeholder = SEARCH_PLACEHOLDERS[item.entryTypeName ?? ''] ?? 'Search';
-    return kind === 'state' ? (
+    return (
       <LabelSearchPicker
         key={item.entryTypeId}
         entryTypeId={item.entryTypeId}
-        fetchLabels={getPhysicalStateLabels}
+        fetchLabels={kind === 'state' ? getPhysicalStateLabels : getLabels}
         excludeIds={NO_EXCLUSIONS}
         onSelect={handleLabel}
         onAddCustom={handleLabel}
-        placeholder={placeholder}
-        autoFocus={false}
-        testIDPrefix={`${testIDPrefix}-label`}
-      />
-    ) : (
-      <LabelSearchPicker
-        key={item.entryTypeId}
-        entryTypeId={item.entryTypeId}
-        fetchLabels={getLabels}
-        excludeIds={NO_EXCLUSIONS}
-        onSelect={handleLabel}
-        onAddCustom={handleLabel}
-        placeholder={placeholder}
+        placeholder={itemSearchPlaceholder(item.entryTypeName)}
         autoFocus={false}
         suggestionColor={item.entryTypeName === 'Activity' ? colorForActivityLabel : undefined}
         testIDPrefix={`${testIDPrefix}-label`}

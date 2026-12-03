@@ -16,33 +16,41 @@
  */
 export type RoutineItemKind = 'amount' | 'label' | 'state' | 'legacy';
 
-/** Entry types a new Routine item can be. */
-export const ROUTINE_ITEM_TYPE_NAMES = ['Food', 'Hydration', 'Activity', 'Physical'] as const;
+interface RoutineItemTypeRule {
+  kind: Exclude<RoutineItemKind, 'legacy'>;
+  /** Whether items of this type get the "What to do or take" detail field. */
+  detail: boolean;
+  /** Placeholder for the label search box; absent for types without one. */
+  searchPlaceholder?: string;
+}
 
-const DETAIL_TYPE_NAMES: readonly string[] = ['Food', 'Activity'];
+/** Entry types a new Routine item can be, and what each pre-fills. */
+const ROUTINE_ITEM_TYPES: Record<string, RoutineItemTypeRule> = {
+  Food: { kind: 'label', detail: true, searchPlaceholder: 'Search foods' },
+  Hydration: { kind: 'amount', detail: false },
+  Activity: { kind: 'label', detail: true, searchPlaceholder: 'Search activities' },
+  Physical: { kind: 'state', detail: false, searchPlaceholder: 'Search sensations' },
+};
+
+export const ROUTINE_ITEM_TYPE_NAMES: readonly string[] = Object.keys(ROUTINE_ITEM_TYPES);
 
 export function routineItemKind(entryTypeName: string | null): RoutineItemKind | null {
   if (entryTypeName === null) return null;
-  switch (entryTypeName) {
-    case 'Hydration':
-      return 'amount';
-    case 'Food':
-    case 'Activity':
-      return 'label';
-    case 'Physical':
-      return 'state';
-    default:
-      return 'legacy';
-  }
+  return ROUTINE_ITEM_TYPES[entryTypeName]?.kind ?? 'legacy';
 }
 
 export function isOfferedItemType(entryTypeName: string): boolean {
-  return (ROUTINE_ITEM_TYPE_NAMES as readonly string[]).includes(entryTypeName);
+  return Object.prototype.hasOwnProperty.call(ROUTINE_ITEM_TYPES, entryTypeName);
 }
 
 /** Whether new items of this type get the "What to do or take" detail field. */
 export function supportsDetail(entryTypeName: string | null): boolean {
-  return entryTypeName !== null && DETAIL_TYPE_NAMES.includes(entryTypeName);
+  return entryTypeName !== null && (ROUTINE_ITEM_TYPES[entryTypeName]?.detail ?? false);
+}
+
+/** Placeholder for an item's label search box. */
+export function itemSearchPlaceholder(entryTypeName: string | null): string {
+  return (entryTypeName !== null && ROUTINE_ITEM_TYPES[entryTypeName]?.searchPlaceholder) || 'Search';
 }
 
 /** Parses amount text from a numeric input; a finite number above zero, else null. */

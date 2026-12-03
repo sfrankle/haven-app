@@ -5,12 +5,13 @@ import { useEntryTypes } from '@/hooks';
 import { saveEntry, getDailyHydrationTotal } from '@/lib/db/queries';
 import { getTypedDb } from '@/lib/db/typed-db';
 import { nowLocalIso } from '@/lib/utils/timestamp';
+import { HYDRATION_DEFAULT_AMOUNT, HYDRATION_UNIT } from '@/constants/hydration';
 import { colors, lineHeight, spacing, typeScale } from '@/constants/theme';
 import { logScreenStyles } from '@/constants/sharedStyles';
 
 export default function LogHydrationScreen() {
   const { entryTypes } = useEntryTypes();
-  const [oz, setOz] = useState('16');
+  const [oz, setOz] = useState(HYDRATION_DEFAULT_AMOUNT);
   const [dailyTotal, setDailyTotal] = useState<number>(0);
 
   const hydrationEntryType = entryTypes.find((t) => t.name === 'Hydration');
@@ -52,12 +53,12 @@ export default function LogHydrationScreen() {
           {hydrationEntryType?.prompt ?? hydrationEntryType?.name}
         </Text>
 
-        <Text style={styles.dailyTotal}>{`Today: ${dailyTotal} oz`}</Text>
+        <Text style={styles.dailyTotal}>{`Today: ${dailyTotal} ${HYDRATION_UNIT}`}</Text>
 
         <NumericInput
           value={oz}
           onChangeText={setOz}
-          unit="oz"
+          unit={HYDRATION_UNIT}
           testID="hydration-oz-input"
         />
 
