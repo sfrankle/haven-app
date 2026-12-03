@@ -181,7 +181,9 @@ describe('v10 routine item amount migration', () => {
     expect(items.map((i) => i.name)).toEqual(['Oats', 'Breakfast', 'Water', 'Walk', 'Body check']);
     expect(items.every((i) => i.numericValue === null)).toBe(true);
     expect(items[0].labelIds).toEqual([seeded.foodLabel]);
-    expect(items[0].labels).toEqual([{ id: seeded.foodLabel, name: expect.any(String), parentName: null }]);
+    expect(items[0].labels).toEqual([
+      { id: seeded.foodLabel, name: expect.any(String), parentName: null, categoryName: expect.anything() },
+    ]);
     expect(items[1].labels).toEqual([]);
   });
 

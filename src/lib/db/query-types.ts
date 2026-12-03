@@ -127,6 +127,8 @@ export interface RoutineItemLabel {
   name: string;
   /** Parent label name (e.g. a physical state's body area); null for top-level labels. */
   parentName: string | null;
+  /** Drives chip colour for Food and Activity labels. */
+  categoryName: string | null;
 }
 
 export interface RoutineItem {

@@ -9,8 +9,8 @@ import {
 } from '../useRoutineForm';
 import type { RoutineItem } from '@/lib/db/query-types';
 
-const OATS = { id: 30, name: 'Oats', parentName: null };
-const CRAMPING = { id: 40, name: 'Cramping', parentName: 'Gut' };
+const OATS = { id: 30, name: 'Oats', parentName: null, categoryName: 'Grains' };
+const CRAMPING = { id: 40, name: 'Cramping', parentName: 'Gut', categoryName: null };
 
 function draft(overrides: Partial<DraftRoutineItem>): DraftRoutineItem {
   return { ...makeDraftItem(), name: 'Item', ...overrides };

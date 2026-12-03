@@ -156,7 +156,7 @@ describe('CompleteRoutineScreen', () => {
     });
     const oats = makeRoutineItem(6, 'Oats', {
       prescribedDetail: 'One bowl',
-      labels: [{ id: 30, name: 'Oats', parentName: null }],
+      labels: [{ id: 30, name: 'Oats', parentName: null, categoryName: 'Grains' }],
       labelIds: [30],
     });
     mockGetRoutineItems.mockResolvedValue([water, oats]);

@@ -1271,15 +1271,16 @@ describe('routine query layer', () => {
     const NOW = `${TEST_TODAY}T07:30:00-07:00`;
     let routineIds: number[] = [];
 
-    function labelOf(entryTypeName: string, offset = 0): { id: number; name: string } {
+    function labelOf(entryTypeName: string, offset = 0): { id: number; name: string; categoryName: string | null } {
       return raw
         .prepare(
-          `SELECT l.id, l.name FROM label l
+          `SELECT l.id, l.name, c.name AS categoryName FROM label l
+           LEFT JOIN category c ON c.id = l.category_id
            JOIN entry_type et ON l.entry_type_id = et.id
            WHERE et.name = ? AND l.is_enabled = 1 AND l.parent_id IS NULL
            ORDER BY l.id LIMIT 1 OFFSET ?`
         )
-        .get(entryTypeName, offset) as { id: number; name: string };
+        .get(entryTypeName, offset) as { id: number; name: string; categoryName: string | null };
     }
 
     function physicalChildLabel(): { id: number; name: string; parentName: string } {
@@ -1352,9 +1353,14 @@ describe('routine query layer', () => {
       ]);
 
       const items = await getRoutineItems(db, routine.id);
-      expect(items[0].labels).toEqual([{ id: food.id, name: food.name, parentName: null }]);
+      expect(food.categoryName).not.toBeNull();
+      expect(items[0].labels).toEqual([
+        { id: food.id, name: food.name, parentName: null, categoryName: food.categoryName },
+      ]);
       expect(items[0].labelIds).toEqual([food.id]);
-      expect(items[1].labels).toEqual([{ id: state.id, name: state.name, parentName: state.parentName }]);
+      expect(items[1].labels).toEqual([
+        { id: state.id, name: state.name, parentName: state.parentName, categoryName: null },
+      ]);
       expect(items[1].labelIds).toEqual([state.id]);
       expect(items[2].labels).toEqual([]);
       expect(items[2].labelIds).toEqual([]);

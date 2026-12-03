@@ -962,6 +962,7 @@ interface RoutineItemRaw {
   label_id: number | null;
   label_name: string | null;
   label_parent_name: string | null;
+  label_category_name: string | null;
 }
 
 /**
@@ -1144,7 +1145,8 @@ export async function setRoutineArchived(db: Db, id: number, archived: boolean):
  *
  * labels (and labelIds, the same ids) are accumulated in JS from
  * routine_entry_type_label rows via LEFT JOIN, with each label's name and its
- * parent's name so the editor can render the chip without another read.
+ * parent's and category's names so the editor can render the chip without
+ * another read.
  */
 export async function getRoutineItems(db: Db, routineId: number): Promise<RoutineItem[]> {
   const rows = await db.getAllAsync<RoutineItemRaw>(
@@ -1152,12 +1154,14 @@ export async function getRoutineItems(db: Db, routineId: number): Promise<Routin
        ret.id, ret.routine_id, ret.name,
        ret.entry_type_id, et.name AS entry_type_name, et.title AS entry_type_title,
        ret.prescribed_detail, ret.instruction_note, ret.sort_order, ret.numeric_value,
-       retl.label_id, l.name AS label_name, p.name AS label_parent_name
+       retl.label_id, l.name AS label_name, p.name AS label_parent_name,
+       c.name AS label_category_name
      FROM routine_entry_type ret
      JOIN entry_type et ON et.id = ret.entry_type_id
      LEFT JOIN routine_entry_type_label retl ON retl.routine_entry_type_id = ret.id
      LEFT JOIN label l ON l.id = retl.label_id
      LEFT JOIN label p ON p.id = l.parent_id
+     LEFT JOIN category c ON c.id = l.category_id
      WHERE ret.routine_id = ?
      ORDER BY ret.sort_order ASC, ret.id ASC, retl.label_id ASC`,
     [routineId]
@@ -1191,6 +1195,7 @@ export async function getRoutineItems(db: Db, routineId: number): Promise<Routin
         id: row.label_id,
         name: row.label_name ?? '',
         parentName: row.label_parent_name,
+        categoryName: row.label_category_name,
       });
       item.labelIds.push(row.label_id);
     }
