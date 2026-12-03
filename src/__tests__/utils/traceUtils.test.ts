@@ -45,6 +45,18 @@ describe('summariseEntry', () => {
     expect(summariseEntry(entry)).toBe('Slept 8 hours');
   });
 
+  // Routine completions from v0.3.0-alpha.1 wrote Replenish and Slumber
+  // entries with no amount.
+  it('Hydration with no amount: shows the type title', () => {
+    const entry = makeEntry({ entryTypeName: 'Hydration', entryTypeTitle: 'Replenish', numericValue: null });
+    expect(summariseEntry(entry)).toBe('Replenish');
+  });
+
+  it('Sleep with no hours: shows the type title', () => {
+    const entry = makeEntry({ entryTypeName: 'Sleep', entryTypeTitle: 'Slumber', numericValue: null });
+    expect(summariseEntry(entry)).toBe('Slumber');
+  });
+
   it('Activity: shows first label name', () => {
     const entry = makeEntry({
       entryTypeName: 'Activity',

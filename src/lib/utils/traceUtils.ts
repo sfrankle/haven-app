@@ -49,11 +49,13 @@ export function summariseEntry(entry: EntryWithLabels): string {
   const { entryTypeName, entryTypeTitle, numericValue, labels } = entry;
 
   switch (entryTypeName) {
+    // A null amount comes from Routine completions made before items carried
+    // one; show the type rather than "Drank nulloz".
     case 'Hydration':
-      return `Drank ${numericValue}oz`;
+      return numericValue == null ? entryTypeTitle : `Drank ${numericValue}oz`;
 
     case 'Sleep':
-      return `Slept ${numericValue} hours`;
+      return numericValue == null ? entryTypeTitle : `Slept ${numericValue} hours`;
 
     case 'Activity': {
       if (labels.length === 0) return 'Journey';
