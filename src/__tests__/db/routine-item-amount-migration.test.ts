@@ -13,6 +13,8 @@ import {
   entryTypeId,
   anyLabelId,
 } from '../../lib/db/test-helpers';
+import { createAdapter } from './adapter';
+import { completeRoutine, getRoutineItems } from '../../lib/db/queries';
 
 const V9 = 'v9__routine-tables.sql';
 const V10 = 'v10__routine-item-amount.sql';
@@ -172,5 +174,39 @@ describe('v10 routine item amount migration', () => {
     const afterFirst = snapshot(db);
     applyMigration(db, V10);
     expect(snapshot(db)).toEqual(afterFirst);
+  });
+
+  it('reads legacy items with no amount and their stored labels', async () => {
+    const items = await getRoutineItems(createAdapter(db), seeded.morning);
+    expect(items.map((i) => i.name)).toEqual(['Oats', 'Breakfast', 'Water', 'Walk', 'Body check']);
+    expect(items.every((i) => i.numericValue === null)).toBe(true);
+    expect(items[0].labelIds).toEqual([seeded.foodLabel]);
+    expect(items[0].labels).toEqual([{ id: seeded.foodLabel, name: expect.any(String), parentName: null }]);
+    expect(items[1].labels).toEqual([]);
+  });
+
+  it('completes legacy items, writing entries with no amount', async () => {
+    const adapted = createAdapter(db);
+    const items = await getRoutineItems(adapted, seeded.oldOne);
+    const completionId = await completeRoutine(adapted, {
+      routineId: seeded.oldOne,
+      associatedFocusId: null,
+      checkedItems: items.map((i) => ({
+        entryTypeId: i.entryTypeId,
+        labelIds: i.labelIds,
+        numericValue: i.numericValue,
+        prescribedDetail: i.prescribedDetail,
+      })),
+      notes: null,
+      timestamp: TS,
+    });
+
+    const entries = db
+      .prepare(`SELECT numeric_value, notes FROM entry WHERE routine_completion_id = ? ORDER BY id`)
+      .all(completionId);
+    expect(entries).toEqual([
+      { numeric_value: null, notes: null },
+      { numeric_value: null, notes: 'A word' },
+    ]);
   });
 });

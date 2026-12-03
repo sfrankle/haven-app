@@ -14,9 +14,10 @@
  *      plus entry_label and entry_focus rows as needed.
  * All steps run in a single transaction via completeRoutine().
  *
- * Per-item prescribed detail is displayed as static text (non-editable).
- * It is NOT persisted to the entry — it is display metadata from the routine
- * definition. The shared Notes field value is stored on every entry row.
+ * Each checked item becomes a complete entry for its type: its labels, its
+ * pre-filled amount, and notes made of the item's prescribed detail followed
+ * by the shared Notes field value (see composeRoutineEntryNotes).
+ * The prescribed detail is shown here as static text (non-editable).
  */
 import React, { useState, useEffect } from 'react';
 import {
@@ -110,7 +111,12 @@ export default function CompleteRoutineScreen() {
       const db = await getTypedDb();
       const checkedItems = items
         .filter((item) => item.checked)
-        .map((item) => ({ entryTypeId: item.entryTypeId, labelIds: item.labelIds }));
+        .map((item) => ({
+          entryTypeId: item.entryTypeId,
+          labelIds: item.labelIds,
+          numericValue: item.numericValue,
+          prescribedDetail: item.prescribedDetail,
+        }));
 
       await completeRoutine(db, {
         routineId,

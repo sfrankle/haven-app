@@ -72,6 +72,8 @@ function makeRoutineItem(id: number, name: string, entryTypeId: number): Routine
     prescribedDetail: null,
     instructionNote: null,
     sortOrder: 0,
+    numericValue: null,
+    labels: [],
     labelIds: [],
   };
 }
