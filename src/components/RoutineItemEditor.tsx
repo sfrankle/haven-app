@@ -47,7 +47,7 @@ export function RoutineItemEditor({
             <Pressable
               key={et.id}
               style={[routineStyles.blockChip, selected && routineStyles.blockChipSelected]}
-              onPress={() => onUpdate({ entryTypeId: selected ? null : et.id, labelIds: [] })}
+              onPress={() => onUpdate({ entryTypeId: selected ? null : et.id, labels: [] })}
               testID={`${testIDPrefix}-entry-type-${et.id}`}
               accessibilityState={{ selected }}
             >
