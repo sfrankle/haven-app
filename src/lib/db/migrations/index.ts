@@ -1,6 +1,6 @@
 /**
  * Migration manifest — lists every .sql file in version order.
- * The runner in database.ts uses the array index + 1 as the user_version.
+ * The runner in migrate.ts uses the array index + 1 as the user_version.
  *
  * To add a migration: create vN__description.sql, append it here (both the
  * require() call and the migrations array), and add the filename to
@@ -8,9 +8,10 @@
  * sql-loader.js (registered in metro.config.js) makes Metro serve .sql files
  * as string modules.
  *
- * CONTRACT: every .sql file added here must use `INSERT OR IGNORE` (not bare
- * `INSERT`) and `CREATE TABLE IF NOT EXISTS` so the runner can safely re-apply
- * a migration after a partial failure without producing duplicates.
+ * CONTRACT: the runner applies each migration once, atomically with its
+ * version write. A .sql file must not contain transaction control (BEGIN,
+ * COMMIT, ROLLBACK) or VACUUM, and seed rows must use `INSERT OR IGNORE`
+ * (not bare `INSERT`) so they never overwrite user data.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
