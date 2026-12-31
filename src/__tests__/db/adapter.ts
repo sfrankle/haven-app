@@ -2,11 +2,12 @@
  * BetterSqliteAdapter
  *
  * Wraps better-sqlite3's synchronous API to match the subset of the
- * expo-sqlite SQLiteDatabase async interface that queries.ts uses.
+ * expo-sqlite SQLiteDatabase async interface that queries.ts and the
+ * migration runner (migrate.ts) use.
  * This lets query functions run unmodified in Jest (Node) without
  * a device or the expo-sqlite native module.
  *
- * Only the methods called by queries.ts are implemented. Unimplemented
+ * Only the methods called by queries.ts and migrate.ts are implemented. Unimplemented
  * methods throw to surface accidental usage early.
  *
  * ─── Error normalisation (#179) — do not remove ───────────────────────────
@@ -34,10 +35,11 @@
  * locks the contract in place.
  */
 import type Database from 'better-sqlite3';
+import type { MigrationDb } from '../../lib/db/migrate';
 import type { Db } from '../../lib/db/queries';
 
-/** AdaptedDb satisfies the Db interface from queries.ts. */
-export type AdaptedDb = Db;
+/** AdaptedDb satisfies Db (queries.ts) and MigrationDb (migrate.ts). */
+export type AdaptedDb = Db & MigrationDb;
 
 /**
  * Converts a thrown value into a real, realm-local `Error`, preserving
@@ -93,6 +95,10 @@ export function createAdapter(db: Database.Database): AdaptedDb {
         lastInsertRowId: Number(result.lastInsertRowid),
         changes: result.changes,
       };
+    },
+
+    async execAsync(sql: string): Promise<void> {
+      rethrow(() => db.exec(sql));
     },
 
     // Note: concurrent calls will throw "cannot start a transaction within a
