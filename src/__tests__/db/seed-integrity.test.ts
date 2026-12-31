@@ -13,7 +13,12 @@
  *   belong in seed SQL review, not here — they break on legitimate vocabulary changes.
  * - CRUD tests belong alongside the repository/service layer, not here.
  */
-import { applyAllMigrations, openTestDb } from '../../lib/db/test-helpers';
+import {
+  applyAllMigrations,
+  MIGRATION_FILES,
+  openTestDb,
+  readMigration,
+} from '../../lib/db/test-helpers';
 
 describe('seed integrity', () => {
   let db: ReturnType<typeof openTestDb>;
@@ -194,7 +199,7 @@ describe('seed integrity', () => {
 
   // ---- idempotency ----
 
-  test('idempotency: running all migrations twice produces no duplicates', () => {
+  test('idempotency: running the seed SQL again produces no duplicates', () => {
     const snapshot = (table: string) =>
       (db.prepare(`SELECT COUNT(*) as c FROM ${table}`).get() as { c: number }).c;
 
@@ -207,7 +212,12 @@ describe('seed integrity', () => {
       label_tag: snapshot('label_tag'),
     };
 
-    applyAllMigrations(db);
+    // Executed directly: the helpers skip applied versions.
+    const seeds = MIGRATION_FILES.filter((file) => file.includes('__seed-'));
+    expect(seeds).not.toHaveLength(0);
+    for (const file of seeds) {
+      db.exec(readMigration(file));
+    }
 
     expect(snapshot('measurement_type')).toBe(before.measurement_type);
     expect(snapshot('entry_type')).toBe(before.entry_type);
