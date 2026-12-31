@@ -121,3 +121,8 @@ export function anyLabelId(raw: Database.Database, entryTypeName: string): numbe
   if (!row) throw new Error(`No enabled label for entry_type '${entryTypeName}'`);
   return row.id;
 }
+
+/** Column names of a table, in schema order. */
+export function columnsOf(raw: Database.Database, table: string): string[] {
+  return (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+}
