@@ -12,6 +12,7 @@ import {
   applyMigration,
   entryTypeId,
   anyLabelId,
+  columnsOf,
 } from '../../lib/db/test-helpers';
 import { createAdapter } from './adapter';
 import { completeRoutine, getRoutineItems } from '../../lib/db/queries';
@@ -42,10 +43,6 @@ function snapshot(db: Database.Database): Record<string, Row[]> {
     out[table] = db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() as Row[];
   }
   return out;
-}
-
-function columnsOf(db: Database.Database, table: string): string[] {
-  return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
 }
 
 /** Inserts the alpha.1-shaped data set. Returns ids the assertions need. */

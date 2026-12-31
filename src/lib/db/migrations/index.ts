@@ -8,10 +8,8 @@
  * sql-loader.js (registered in metro.config.js) makes Metro serve .sql files
  * as string modules.
  *
- * CONTRACT: the runner applies each migration once, atomically with its
- * version write. A .sql file must not contain transaction control (BEGIN,
- * COMMIT, ROLLBACK) or VACUUM, and seed rows must use `INSERT OR IGNORE`
- * (not bare `INSERT`) so they never overwrite user data.
+ * Before writing one, read the rules for migration files on runMigrations in
+ * migrate.ts.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

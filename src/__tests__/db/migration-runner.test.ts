@@ -15,6 +15,7 @@ import {
   readMigration,
   entryTypeId,
   anyLabelId,
+  columnsOf,
 } from '../../lib/db/test-helpers';
 import { runMigrations } from '../../lib/db/migrate';
 import { createAdapter } from './adapter';
@@ -30,6 +31,16 @@ type Row = Record<string, unknown>;
 type UserRows = Record<string, { columns: string[]; rows: Row[] }>;
 
 let dir: string;
+/** What a freshly migrated database looks like. Built once, compared in every case. */
+let freshSchema: unknown[];
+let freshCounts: Record<string, number>;
+
+beforeAll(async () => {
+  const fresh = await buildAt(':memory:', LATEST);
+  freshSchema = schemaOf(fresh);
+  freshCounts = rowCounts(fresh);
+  fresh.close();
+});
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'haven-migrate-'));
@@ -90,9 +101,7 @@ function snapshotUserRows(db: Database.Database): UserRows {
   const present = tableNames(db);
   const out: UserRows = {};
   for (const table of USER_TABLES.filter((t) => present.includes(t))) {
-    const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
-      (c) => c.name,
-    );
+    const columns = columnsOf(db, table);
     out[table] = { columns, rows: selectRows(db, table, columns) };
   }
   return out;
@@ -124,20 +133,18 @@ function userVersion(db: Database.Database): unknown {
  * Asserts a recovered or upgraded database is intact and indistinguishable from
  * a freshly migrated one, apart from the user rows it held beforehand.
  */
-async function expectFullyMigrated(db: Database.Database, before: UserRows): Promise<void> {
+function expectFullyMigrated(db: Database.Database, before: UserRows): void {
   expect(userVersion(db)).toBe(LATEST);
   expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
   expect(db.pragma('foreign_key_check')).toEqual([]);
   expectUserRowsUnchanged(db, before);
 
-  const fresh = await buildAt(path.join(dir, 'fresh.db'), LATEST);
-  const expectedCounts = rowCounts(fresh);
+  const expectedCounts = { ...freshCounts };
   for (const [table, { rows }] of Object.entries(before)) {
     expectedCounts[table] += rows.length;
   }
-  expect(schemaOf(db)).toEqual(schemaOf(fresh));
+  expect(schemaOf(db)).toEqual(freshSchema);
   expect(rowCounts(db)).toEqual(expectedCounts);
-  fresh.close();
 }
 
 describe('runMigrations: killed around the version write', () => {
@@ -175,7 +182,7 @@ describe('runMigrations: killed around the version write', () => {
 
     const reopened = open(snap);
     await runMigrations(createAdapter(reopened), migrations);
-    await expectFullyMigrated(reopened, before);
+    expectFullyMigrated(reopened, before);
     reopened.close();
   });
 });
@@ -188,7 +195,7 @@ describe('runMigrations: upgrading', () => {
 
     await runMigrations(createAdapter(db), migrations);
 
-    await expectFullyMigrated(db, before);
+    expectFullyMigrated(db, before);
     db.close();
   });
 
@@ -207,7 +214,7 @@ describe('runMigrations: upgrading', () => {
     expectUserRowsUnchanged(db, before);
 
     await runMigrations(createAdapter(db), migrations);
-    await expectFullyMigrated(db, before);
+    expectFullyMigrated(db, before);
     db.close();
   });
 });
