@@ -1,9 +1,8 @@
 /**
  * Data integrity tests for the migration runner (#205).
  *
- * Runs the real `runMigrations` against a file-backed database. Deliberately
- * avoids `applyMigration` / `applyAllMigrations`: they swallow
- * "duplicate column name", which is the failure being tested.
+ * Runs the real `runMigrations` against a file-backed database, not the
+ * synchronous `applyMigration` / `applyAllMigrations` helpers.
  */
 import Database from 'better-sqlite3';
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'fs';

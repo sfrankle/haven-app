@@ -4,6 +4,7 @@ One row per PR. Most recent at the top.
 
 | PR | Description | Date |
 |----|-------------|------|
+| [#243](https://github.com/sfrankle/haven-app/pull/243) | Database tests now apply migrations the way the app does, so a migration that adds a duplicate column fails them | 2027-01-01 |
 | [#242](https://github.com/sfrankle/haven-app/pull/242) | Fixed a crash window during app updates that could leave your database unable to open | 2026-12-31 |
 | [#204](https://github.com/sfrankle/haven-app/pull/204) | Routine items now work like their log screens — pick a label or amount per item, so completing a Routine logs full entries | 2026-12-03 |
 | [#199](https://github.com/sfrankle/haven-app/pull/199) | Focus quick-log now opens with nothing selected, so tapping a Focus no longer logs everything you track | 2026-08-04 |

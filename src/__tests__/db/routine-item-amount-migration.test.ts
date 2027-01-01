@@ -167,12 +167,6 @@ describe('v10 routine item amount migration', () => {
     expect(db.prepare(`PRAGMA foreign_key_check`).all()).toEqual([]);
   });
 
-  it('tolerates being re-applied by the test helper without changing data', () => {
-    const afterFirst = snapshot(db);
-    applyMigration(db, V10);
-    expect(snapshot(db)).toEqual(afterFirst);
-  });
-
   it('reads legacy items with no amount and their stored labels', async () => {
     const items = await getRoutineItems(createAdapter(db), seeded.morning);
     expect(items.map((i) => i.name)).toEqual(['Oats', 'Breakfast', 'Water', 'Walk', 'Body check']);

@@ -37,7 +37,7 @@ export function readMigration(filename: string): string {
 }
 
 /**
- * Applies the migrations in order.
+ * Applies the pending migrations in order, as `runMigrations` (migrate.ts) does.
  * Pass `through` (a filename from MIGRATION_FILES) to stop after that
  * migration, e.g. to build a database as an older release left it before
  * testing the next migration's effect on existing data.
@@ -48,40 +48,39 @@ export function applyAllMigrations(
 ): void {
   let files = MIGRATION_FILES;
   if (options?.through !== undefined) {
-    const last = MIGRATION_FILES.indexOf(options.through);
-    if (last === -1) throw new Error(`Unknown migration '${options.through}'`);
-    files = MIGRATION_FILES.slice(0, last + 1);
+    files = MIGRATION_FILES.slice(0, versionOf(options.through));
   }
   for (const file of files) {
     applyMigration(db, file);
   }
 }
 
-/** Applies a single migration file. */
+/**
+ * Applies a single migration file with the runner's semantics: the file and its
+ * `user_version` write share one transaction, and an applied version is skipped.
+ * Throws rather than jumping over a pending migration.
+ *
+ * A synchronous twin of `runMigrations`, so tests can build a database without
+ * awaiting. To run a file's SQL again, use `db.exec(readMigration(file))`.
+ */
 export function applyMigration(db: Database.Database, filename: string): void {
-  const sql = readMigration(filename);
-  // Split on statement boundaries so we can handle ALTER TABLE ADD COLUMN
-  // idempotently. SQLite does not support `ALTER TABLE ADD COLUMN IF NOT
-  // EXISTS`, but the production runner (user_version-gated) never re-applies
-  // a migration. In tests that apply migrations twice (idempotency checks),
-  // "duplicate column name" errors on ALTER TABLE are expected and safe to
-  // ignore.
-  const statements = sql
-    .split(/;\s*\n/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-  for (const stmt of statements) {
-    try {
-      db.exec(stmt.endsWith(';') ? stmt : stmt + ';');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('duplicate column name')) {
-        // ALTER TABLE ADD COLUMN re-applied — safe to ignore in test context
-        continue;
-      }
-      throw err;
-    }
+  const version = versionOf(filename);
+  const applied = db.pragma('user_version', { simple: true }) as number;
+  if (version <= applied) return;
+  if (version > applied + 1) {
+    throw new Error(`Cannot apply '${filename}' to a database at version ${applied}`);
   }
+  db.transaction(() => {
+    db.exec(readMigration(filename));
+    db.pragma(`user_version = ${version}`);
+  })();
+}
+
+/** The `user_version` a database has once `filename` is applied. */
+function versionOf(filename: string): number {
+  const index = MIGRATION_FILES.indexOf(filename);
+  if (index === -1) throw new Error(`Unknown migration '${filename}'`);
+  return index + 1;
 }
 
 /**
